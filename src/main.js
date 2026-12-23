@@ -36,6 +36,10 @@ const flowTier = $('flow-tier');
 const flowFill = $('flow-fill');
 const suggestionChips = $('suggestion-chips');
 
+// A phone or tablet: no keyboard to hold, so the copy says "tap" and the deck is the way to play
+const touch = window.matchMedia('(pointer: coarse)').matches;
+const MIC_OFF = touch ? 'Mic off — tap to talk' : 'Mic off — click the orb or hold Space';
+
 let micState = 'off';
 let queueBusy = false;
 
@@ -49,10 +53,10 @@ function updateVoiceState() {
     title = queueBusy ? 'LISTENING · RUNNING' : 'LISTENING';
     hint = queueBusy
       ? 'Keep talking — commands flow seamlessly.'
-      : 'Go ahead — say "carry", "feint", "shoot", or hold Space.';
+      : `Go ahead — say "carry", "feint" or "shoot"${touch ? '' : ', or hold Space'}.`;
   } else {
     title = 'MIC OFF';
-    hint = 'Click the mic or hold Space to command.';
+    hint = touch ? 'Tap the mic to talk.' : 'Click the mic or hold Space to command.';
   }
   voiceState.className = `voice-state ${micState}`;
   vsTitle.textContent = title;
@@ -328,7 +332,7 @@ const voice = new VoiceController({
       const currentStatus = voice.isActive ? 'listening' : 'idle';
       micOn = currentStatus === 'listening';
       micOrb.className = `mic-orb ${currentStatus}`;
-      micStatus.textContent = voice.isActive ? 'Listening — speak a command.' : 'Mic off — click the orb or hold Space';
+      micStatus.textContent = voice.isActive ? 'Listening — speak a command.' : MIC_OFF;
       setTimeout(() => {
         if (!robotSpeaking) botResponse.classList.remove('show');
       }, 1000);
@@ -347,7 +351,13 @@ function enter(withVoice) {
   if (withVoice) voice.start();
 }
 $('btn-start-voice').addEventListener('click', () => enter(true));
-$('btn-start-keys').addEventListener('click', () => enter(false));
+$('btn-start-keys').addEventListener('click', () => { enter(false); if (touch) setDrawer(true); });
+if (touch) {
+  $('btn-start-keys').textContent = '👆 Touch Deck';
+  $('splash-talk').textContent = 'Tap the mic to talk.';
+  micStatus.textContent = MIC_OFF;
+  updateVoiceState();
+}
 
 // ---- mic orb ----------------------------------------------------------------
 micOrb.addEventListener('click', () => {
@@ -376,7 +386,7 @@ let orbit = false;
 function toggleCamera() {
   orbit = !orbit;
   engine.setCameraMode(orbit ? 'orbit' : 'follow');
-  btnCam.textContent = orbit ? '◍ ORBIT' : '◎ FOLLOW';
+  btnCam.innerHTML = orbit ? '◍<span class="pill-label"> ORBIT</span>' : '◎<span class="pill-label"> FOLLOW</span>';
   log('local', `camera: ${orbit ? 'orbit (drag to rotate)' : 'follow'}`);
 }
 btnCam.addEventListener('click', toggleCamera);
@@ -401,8 +411,14 @@ function toggleMute() {
 }
 btnSound.addEventListener('click', toggleMute);
 
-$('btn-help').addEventListener('click', () => drawer.classList.add('open'));
-$('btn-help-close').addEventListener('click', () => drawer.classList.remove('open'));
+function setDrawer(open) {
+  drawer.classList.toggle('open', open);
+  // On a narrow screen the deck is a bottom sheet and the pitch moves up above it (style.css)
+  document.body.classList.toggle('deck-open', open);
+  engine.onResize();
+}
+$('btn-help').addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
+$('btn-help-close').addEventListener('click', () => setDrawer(false));
 
 // ---- keyboard & Push-to-Talk ------------------------------------------------
 const held = new Set();
@@ -457,7 +473,7 @@ window.addEventListener('keydown', (e) => {
     case 'c': toggleCamera(); break;
     case 'm': toggleMute(); break;
     case 'escape': engine.runIntents([{ type: 'stop' }]); held.clear(); recompute(); break;
-    case '?': drawer.classList.toggle('open'); break;
+    case '?': setDrawer(!drawer.classList.contains('open')); break;
   }
 });
 
