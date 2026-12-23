@@ -269,13 +269,14 @@ html, body {
 
 /* -------------------------------------------------------------- drawer */
 .drawer {
-  position: absolute; top: 0; right: 0; height: 100%; width: 340px; max-width: 88vw;
+  position: absolute; top: 0; right: 0; height: 100%; width: 340px; max-width: 88vw; z-index: 20;
   background: var(--glass-strong); border-left: 1px solid var(--border);
   backdrop-filter: blur(16px) saturate(140%);
-  transform: translateX(105%); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateX(105%); visibility: hidden; /* so its controls can't be tabbed to while shut */
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
   display: flex; flex-direction: column;
 }
-.drawer.open { transform: translateX(0); }
+.drawer.open { transform: none; visibility: visible; }
 .drawer-head {
   display: flex; justify-content: space-between; align-items: center;
   padding: 1.1rem 1.2rem; border-bottom: 1px solid var(--border);
@@ -365,12 +366,6 @@ kbd {
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 
-@media (max-width: 720px) {
-  .mic-cluster { max-width: 60vw; }
-  .top-controls .pill { font-size: 0; padding: 0.5rem; }
-  .top-controls .pill::first-letter { font-size: 0.8rem; }
-}
-
 .mic-orb.robot-speaking {
   color: var(--muted);
   border-color: rgba(255, 45, 120, 0.2);
@@ -424,7 +419,7 @@ kbd {
 .order-icon { font-size: 0.85rem; }
 .order-label {
   font-family: var(--font-display); font-size: 0.72rem; font-weight: 900;
-  letter-spacing: 1.5px; color: var(--cyan);
+  letter-spacing: 1.5px; color: var(--cyan); white-space: nowrap;
 }
 
 /* -------------------------------------------------------- Flow Meter */
@@ -484,6 +479,58 @@ kbd {
 /* Ghost chip for speculative parsing */
 .q-chip.ghost {
   border-style: dashed; opacity: 0.6; color: var(--cyan);
+}
+
+/* ---------------------------------------------------------------- touch */
+@media (pointer: coarse) {
+  .keys-block { display: none; }
+  .chip { min-height: 40px; padding-inline: 0.95rem; font-size: 0.85rem; }
+  .pill, .icon-btn { min-width: 44px; min-height: 44px; }
+  .manual input { min-height: 44px; font-size: 1rem; }
+}
+
+/* Room for the scoreboard between the title and the controls */
+@media (max-width: 1400px) { .sb-lbl { display: none; } }
+@media (max-width: 1100px) { .pill-label { display: none; } }
+@media (min-width: 721px) and (max-width: 1100px) { .flow-track, .deck-open .suggestion-strip { display: none; } }
+
+/* Phones, and a fold when it is open: two rows at the top, and the deck comes up from the bottom */
+@media (max-width: 720px) {
+  .topbar { padding: 0.7rem 0.8rem; }
+  .brand .tag, .mic-status { display: none; }
+  .top-controls { gap: 0.4rem; }
+  .pill { padding: 0.4rem 0.6rem; font-size: 0.95rem; }
+
+  .scoreboard, .flow-meter { position: absolute; top: 4rem; height: 34px; }
+  .scoreboard { left: 0.8rem; transform: none; }
+  .flow-meter { right: 0.8rem; }
+
+  .voice-state { top: 6.7rem; width: max-content; max-width: calc(100vw - 1.6rem); }
+  .vs-copy span { white-space: normal; }
+  .order-chip { top: 10.2rem; }
+  .bot-response { top: 12.6rem; max-width: calc(100vw - 1.6rem); }
+
+  .mic-cluster { left: 0.8rem; bottom: 1.2rem; }
+  .telemetry { left: 6rem; right: 1rem; bottom: 1.3rem; width: auto; transform: none; }
+  .juggle-counter { position: absolute; bottom: 100%; }
+  .queue-strip { bottom: 6rem; width: calc(100vw - 1.6rem); max-width: none; }
+  .suggestion-strip { bottom: 8rem; max-width: calc(100vw - 1.6rem); }
+  .suggestion-chips .chip { white-space: nowrap; }
+  .transcript { position: fixed; left: 0.8rem; right: 0.8rem; bottom: 11.2rem; text-align: center; }
+
+  .drawer {
+    top: auto; left: 0; bottom: 0; width: 100%; max-width: none; height: 54%;
+    border-left: 0; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
+    transform: translateY(105%);
+  }
+  .drawer-head { padding: 0.4rem 0.6rem 0.4rem 1rem; }
+  .drawer-scroll { padding: 1rem; overscroll-behavior: contain; }
+
+  body.deck-open #scene { bottom: 52%; }
+  body.deck-open :is(.voice-state, .mic-cluster, .telemetry, .suggestion-strip, .queue-strip) { visibility: hidden; }
+  body.deck-open .order-chip { top: 6.7rem; }
+  body.deck-open .bot-response { top: 9rem; }
+  body.deck-open .flash { top: 24%; }
 }
 
 /* ── Accessibility & Performance ── */
