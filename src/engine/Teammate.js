@@ -23,8 +23,8 @@ export class Teammate {
   }
 
   build() {
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x454d5a, roughness: 0.35, metalness: 0.8 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x6e7888, roughness: 0.4, metalness: 0.7 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x8a93a3, roughness: 0.42, metalness: 0.55 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xc9d2de, roughness: 0.45, metalness: 0.5 });
     const glowMat = new THREE.MeshStandardMaterial({
       color: this.colorHex,
       emissive: this.colorHex,

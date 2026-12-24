@@ -5,6 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { Config } from '../core/Config.js';
 import { events } from '../core/EventBus.js';
@@ -20,6 +22,8 @@ import { OrderManager } from '../orders/OrderManager.js';
 import { Steering } from '../orders/Steering.js';
 import { JuiceManager } from './JuiceManager.js';
 import { FlowManager } from './FlowManager.js';
+import { buildStadium } from './Stadium.js';
+import { PlanOverlay } from './PlanOverlay.js';
 
 const ARENA_RADIUS = Config.ARENA.RADIUS;
 const WALK_SPEED = Config.ROBOT.WALK_SPEED;
@@ -51,7 +55,8 @@ export class GameEngine {
     this.container = container;
     this.sound = soundManager;
     this.ui = ui;
-    this.clock = new THREE.Clock();
+    this.clock = new THREE.Timer();
+    this.elapsed = 0;
 
     this.cameraMode = 'follow';
 
@@ -105,6 +110,9 @@ export class GameEngine {
     this.buildEnvironment();
     this.spawnEntities();
     this.juice = new JuiceManager(this.scene, this.camera);
+    this.plan = new PlanOverlay(this.scene);
+    this._planHold = 0;
+    this._headPos = new THREE.Vector3();
     this.animate();
   }
 
@@ -113,8 +121,6 @@ export class GameEngine {
     const h = this.container.clientHeight;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0e1324);
-    this.scene.fog = new THREE.FogExp2(0x0e1324, 0.014);
 
     this.camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 400);
     this.baseFov = 60;
@@ -124,13 +130,22 @@ export class GameEngine {
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.0;
     this.container.appendChild(this.renderer.domElement);
+
+    // A soft studio reflection so the robot's metal reads as metal instead of a black silhouette
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.22;
+    pmrem.dispose();
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // Bloom at half resolution: the floodlights, eyes, lines and the shot plan glow a little
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.5, 0.35, 1.05);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -141,12 +156,11 @@ export class GameEngine {
     this.controls.maxDistance = 60;
     this.controls.enabled = false;
 
-    // Lights
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
-    this.scene.add(new THREE.AmbientLight(0x3a4a6a, 0.8));
+    // Lights: floodlight key from behind the camera's usual spot, a cool sky fill and a warm rim
+    this.scene.add(new THREE.HemisphereLight(0x9fb6ff, 0x16241f, 0.9));
 
-    const key = new THREE.DirectionalLight(0xbcd4ff, 2.2);
-    key.position.set(14, 22, 8);
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.1);
+    key.position.set(-12, 20, -16);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 0.5;
@@ -157,43 +171,23 @@ export class GameEngine {
     key.shadow.bias = -0.0004;
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x8ab4f8, 0.8);
-    fill.position.set(-14, 12, 10);
+    const fill = new THREE.DirectionalLight(0x8ab4f8, 0.9);
+    fill.position.set(14, 12, -8);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xff2d78, 1.2);
-    rim.position.set(-12, 8, -14);
+    const rim = new THREE.DirectionalLight(0xffb37a, 1.4);
+    rim.position.set(8, 10, 18);
     this.scene.add(rim);
 
     window.addEventListener('resize', () => this.onResize());
   }
 
   buildEnvironment() {
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(ARENA_RADIUS + 8, 64),
-      new THREE.MeshStandardMaterial({ color: 0x121726, roughness: 0.55, metalness: 0.6 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    this.scene.add(floor);
-
-    const grid = new THREE.GridHelper(ARENA_RADIUS * 2, 40, 0x6e7f98, 0x2e3b52);
-    grid.position.y = 0.01;
-    grid.material.transparent = true;
-    grid.material.opacity = 0.5;
-    this.scene.add(grid);
-
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(ARENA_RADIUS, 0.12, 12, 120),
-      new THREE.MeshStandardMaterial({ color: 0x5c6d84 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.12;
-    this.scene.add(ring);
+    this.stadium = buildStadium(this.scene);
 
     this.contact = new THREE.Mesh(
       new THREE.RingGeometry(0.5, 0.95, 40),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
     );
     this.contact.rotation.x = -Math.PI / 2;
     this.contact.position.y = 0.02;
@@ -208,43 +202,7 @@ export class GameEngine {
     this.possRing.position.y = 0.03;
     this.scene.add(this.possRing);
 
-    // Pillars
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x323a4a, roughness: 0.3, metalness: 0.6 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x8ab4f8 });
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + 0.3;
-      const r = ARENA_RADIUS - 2.5;
-      const px = Math.cos(a) * r;
-      const pz = Math.sin(a) * r;
-      const hgt = 5 + (i % 3) * 2;
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, hgt, 1.2), pillarMat);
-      pillar.position.set(px, hgt / 2, pz);
-      pillar.castShadow = true;
-      this.scene.add(pillar);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.16, 1.26), trimMat);
-      trim.position.set(px, hgt - 0.6, pz);
-      this.scene.add(trim);
-    }
-
     this.buildGoals();
-
-    // Motes
-    const count = 160;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * ARENA_RADIUS;
-      positions[i * 3] = Math.cos(a) * r;
-      positions[i * 3 + 1] = 0.5 + Math.random() * 9;
-      positions[i * 3 + 2] = Math.sin(a) * r;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.motes = new THREE.Points(geo, new THREE.PointsMaterial({
-      color: 0x6fe9ff, size: 0.12, transparent: true, opacity: 0.8,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    this.scene.add(this.motes);
   }
 
   buildGoals() {
@@ -551,7 +509,7 @@ export class GameEngine {
     } else if (a.smart) {
       // Smart Defaults: pick corner away from keeper's current position
       const keeperX = this.keeper ? this.keeper.x : 0;
-      const smartTarget = keeperX <= 0 ? 'top-right' : 'top-left';
+      const smartTarget = keeperX <= 0 ? 'top-left' : 'top-right';
       target = this.resolveTarget(smartTarget, bp);
     }
 
@@ -559,7 +517,7 @@ export class GameEngine {
     if (target) {
       impulse = this.solveShot(bp, target, a.power, spin);
       isShot = true;
-      legHint = target.x >= bp.x ? 1 : -1;
+      legHint = target.x <= bp.x ? 1 : -1;
       const fh = Math.atan2(target.x - bp.x, this.goal.z - bp.z);
       this.heading = fh; this.robot.mesh.rotation.y = fh;
       this.showAimMarker(target);
@@ -570,7 +528,7 @@ export class GameEngine {
         this.heading = toBall;
         this.robot.mesh.rotation.y = this.heading;
       }
-      const aimOff = a.aim === 'left' ? -AIM_OFFSET : a.aim === 'right' ? AIM_OFFSET : 0;
+      const aimOff = a.aim === 'left' ? AIM_OFFSET : a.aim === 'right' ? -AIM_OFFSET : 0;
       const aimHeading = this.heading + aimOff;
       const speed = KICK_POWER[a.power] ?? KICK_POWER.drive;
       const vy = KICK_LOFT[a.loft] ?? KICK_LOFT.low;
@@ -594,6 +552,7 @@ export class GameEngine {
       power: power01,
       shot: isShot,
       isKnuckle: a.style === 'knuckle',
+      target,
     };
     events.emit('shot', { shooter: 'robot', power: a.power || 'drive', target });
   }
@@ -602,7 +561,7 @@ export class GameEngine {
     this.pose = 'feint';
     this.poseTimer = 0.5;
     this.robot.pose = 'feint';
-    const lateralDir = a.dir === 'left' ? -1 : 1;
+    const lateralDir = a.dir === 'left' ? 1 : -1; // +x is the player's left
     // 1.2m lateral burst
     const side = new THREE.Vector3(Math.cos(this.heading), 0, -Math.sin(this.heading));
     this.robot.mesh.position.addScaledVector(side, lateralDir * 1.2);
@@ -706,8 +665,9 @@ export class GameEngine {
     const lowY = 0.5;
     let x = 0;
     let y = /top|roof|bins|upper|high/.test(name) ? topY : lowY;
-    if (/left/.test(name)) x = -sideX;
-    else if (/right/.test(name)) x = sideX;
+    // The camera looks down +z, so the player's left is +x
+    if (/left/.test(name)) x = sideX;
+    else if (/right/.test(name)) x = -sideX;
     else if (/near.?post/.test(name)) x = bp.x >= 0 ? sideX : -sideX;
     else if (/far.?post/.test(name)) x = bp.x >= 0 ? -sideX : sideX;
     return new THREE.Vector3(x, y, g.z);
@@ -835,8 +795,8 @@ export class GameEngine {
   emitQueue() {
     if (!this.ui.onQueueChange) return;
     const items = [];
-    if (this.active) items.push({ label: this.labelFor(this.active), status: 'active' });
-    for (const a of this.queue) items.push({ label: this.labelFor(a), status: 'pending' });
+    if (this.active) items.push({ label: this.labelFor(this.active), status: 'active', pid: this.active._pid });
+    for (const a of this.queue) items.push({ label: this.labelFor(a), status: 'pending', pid: a._pid });
     this.ui.onQueueChange(items);
   }
 
@@ -914,8 +874,9 @@ export class GameEngine {
 
   // ------------------------------------------------------------- main loop ---
   animate() {
-    requestAnimationFrame(() => this.animate());
-    const rawDt = this.clock.getDelta();
+    requestAnimationFrame((ts) => { this.clock.update(ts); this.animate(); });
+    const rawDt = Math.min(0.1, this.clock.getDelta());
+    this.elapsed += rawDt;
 
     // Fixed-timestep simulation with render interpolation alpha
     const alpha = Time.step(rawDt, (fixedDt) => {
@@ -961,6 +922,8 @@ export class GameEngine {
 
   render(alpha, rawDt) {
     this.updateAimMarker(rawDt);
+    this.updatePlan(rawDt);
+    this.stadium.update(this.elapsed);
 
     const footfall = this.robot.update(rawDt, {
       speed: this.speed,
@@ -972,7 +935,6 @@ export class GameEngine {
 
     this.updatePoseTimer(rawDt);
     this.updateContact();
-    this.updateMotes(rawDt);
     this.updateCamera(rawDt);
     this.juice.update(rawDt, this.ball);
     this.reportTelemetry();
@@ -982,6 +944,43 @@ export class GameEngine {
       this.controls.update();
     }
     this.composer.render();
+    this.ui.onFrame?.(this);
+  }
+
+  /** The shot ECHO is about to take, as a kick intent with a goal target, or null. */
+  plannedShot() {
+    for (const a of [this.active, ...this.queue]) {
+      if (a && a.type === 'kick' && (a.target || a.smart)) return a;
+    }
+    return null;
+  }
+
+  updatePlan(dt) {
+    if (this._planHold > 0) this._planHold -= dt;
+    const a = this._pendingKick ? null : this.plannedShot();
+    if (a) {
+      const bp = this.ball.position;
+      const spin = a.curve === 'left' ? KICK_SPIN : a.curve === 'right' ? -KICK_SPIN : 0;
+      const keeperX = this.keeper ? this.keeper.x : 0;
+      const name = a.target || (keeperX <= 0 ? 'top-left' : 'top-right');
+      const target = this.resolveTarget(name, bp);
+      if (bp.z < this.goal.z - 2) this.plan.show(bp, this.solveShot(bp, target, a.power || 'drive', spin), spin, target, this.goal.z);
+    } else if (this._pendingKick?.target) {
+      const k = this._pendingKick;
+      this.plan.show(this.ball.position, k.impulse, k.spin, k.target, this.goal.z);
+    } else if (this._planHold <= 0) {
+      this.plan.hide();
+    }
+    this.plan.update(dt, this.elapsed);
+  }
+
+  /** Where the robot's head is on screen, in CSS pixels (for the speech bubble). */
+  headOnScreen() {
+    const p = this._headPos.copy(this.robot.mesh.position);
+    p.y += 1.5;
+    p.project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (p.x * 0.5 + 0.5) * r.width, y: r.top + (-p.y * 0.5 + 0.5) * r.height, visible: p.z < 1 };
   }
 
   updateLocomotion(dt) {
@@ -1177,7 +1176,7 @@ export class GameEngine {
     const p = this.robot.mesh.position;
     this.possRing.position.set(p.x, 0.03, p.z);
     if (pressured) {
-      const s = 1 + Math.sin(this.clock.elapsedTime * 18) * 0.06;
+      const s = 1 + Math.sin(this.elapsed * 18) * 0.06;
       this.possRing.scale.setScalar(s);
     } else {
       this.possRing.scale.setScalar(1);
@@ -1189,6 +1188,7 @@ export class GameEngine {
     this.ball.kick(this._pendingKick.impulse, this._pendingKick.spin, this._pendingKick.isKnuckle);
     this.sound.playKick(this._pendingKick.power);
     this.releasePossession(this._pendingKick.shot ? 'shot' : 'loose');
+    if (this._pendingKick.target) this._planHold = 0.9;
     this._pendingKick = null;
   }
 
@@ -1303,7 +1303,7 @@ export class GameEngine {
 
     if (this.goal.ripple > 0) {
       this.goal.ripple = Math.max(0, this.goal.ripple - dt);
-      this.goalNet.position.z = this.goal.z + 1.3 + Math.sin(this.clock.elapsedTime * 28) * this.goal.ripple * 0.18;
+      this.goalNet.position.z = this.goal.z + 1.3 + Math.sin(this.elapsed * 28) * this.goal.ripple * 0.18;
     }
   }
 
@@ -1340,12 +1340,7 @@ export class GameEngine {
     this.contact.position.set(p.x, 0.02, p.z);
     const pulse = 1 + Math.min(1, Math.abs(this.speed) / RUN_SPEED) * 0.4;
     this.contact.scale.setScalar(pulse);
-    this.contact.material.opacity = this.airborne ? 0.12 : 0.35;
-  }
-
-  updateMotes(dt) {
-    this.motes.rotation.y += dt * 0.02;
-    this.motes.position.y = Math.sin(this.clock.elapsedTime * 0.2) * 0.3;
+    this.contact.material.opacity = this.airborne ? 0.08 : 0.22;
   }
 
   updateCamera(dt) {
