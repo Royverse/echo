@@ -4,9 +4,8 @@ import { test, expect } from '@playwright/test';
 test.describe('ECHO mechanics', () => {
   test.beforeEach(async ({ page }) => {
     page.on('pageerror', (err) => console.log('PAGE ERROR:', err.message));
-    await page.goto('/');
+    await page.goto('./?nodemo');
     await page.waitForFunction(() => window.gameEngine !== undefined);
-    await page.locator('#btn-start-keys').click();
   });
 
   test('counted walk moves forward then settles to a stop', async ({ page }) => {

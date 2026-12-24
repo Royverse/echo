@@ -2,7 +2,7 @@
 
 # ECHO
 
-### Drive a neon robot through a 3D sandbox — with your voice.
+### A robot footballer you direct in plain English, by voice or by typing.
 
 [**Live demo →**](https://roymootsana.art/echo/) · Built with Three.js, the Web Speech API, and Gemini
 
@@ -31,8 +31,11 @@ library. The interesting parts are the *voice-to-action pipeline* and the *momen
   dev-only key is used directly. (See [security](#security).)
 - **Momentum, not teleporting.** Real acceleration, braking, and banking turns; the walk/run gait is driven by
   actual ground speed, so the feet never slide.
-- **Clear feedback at all times.** A prominent banner tells you when ECHO is *listening*, *processing*, or
-  *off* — so you always know whether to keep talking or wait.
+- **It shows what it understood.** While you type (or speak), the sentence is parsed live into a plan of steps;
+  once sent, each step lights up as it plays, a queued shot draws its predicted arc and target in the goal, and
+  ECHO answers in a speech bubble above its head.
+- **Typing is a first-class way in.** Browsers without speech recognition (Firefox) lose nothing; the mic is only
+  opened when you ask for it. Until you take over, a short demo types real commands into the composer.
 - **Installable.** A web-app manifest makes it a standalone PWA.
 
 ## How it works

@@ -1,12 +1,13 @@
-// Voice layer: recognition -> speculative hybrid parsing -> intents,
-// RMS audio analyzer for urgency detection, barge-in interruptible TTS, and idle sleep.
+// Voice layer: recognition -> speculative hybrid parsing -> intents, a mic level meter, barge-in
+// interruptible TTS, and ECHO's replies. Typed text goes through the same handleUtterance path, so
+// typing and talking behave exactly alike. The microphone is only touched when the player asks.
 import { parseCommand } from './parser.js';
-import { parseIntentWithGemini, synthesizeSpeech, hasApiKey } from './gemini.js';
-import { events } from '../core/EventBus.js';
+import { parseIntentWithGemini, hasApiKey } from './gemini.js';
+import { replyTo, chatReply, isSmallTalk } from './replies.js';
 
 export class VoiceController {
   constructor(callbacks = {}) {
-    this.cb = callbacks; // { onIntents, onStatus, onTranscript, onLevel, onResponse, onUrgency, onGhostChip }
+    this.cb = callbacks; // { onIntents, onStatus, onTranscript, onLevel, onResponse, onUrgency, onGhostChip, getState }
     this.recognition = null;
     this.isSupported = false;
     this.isActive = false;
@@ -43,15 +44,11 @@ export class VoiceController {
     this.synth = window.speechSynthesis;
 
     this.initRecognition();
-    this.initMicMetering();
   }
 
   initRecognition() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      this.cb.onStatus?.('unsupported', 'Speech recognition needs Chrome, Edge, or Safari. Use the keyboard or type commands instead.');
-      return;
-    }
+    if (!SR) return; // e.g. Firefox: typing is the way in, and main.js says so
     this.isSupported = true;
     this.recognition = new SR();
     this.recognition.continuous = true;
@@ -75,7 +72,7 @@ export class VoiceController {
     this.recognition.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.shouldRestart = false;
-        this.cb.onStatus?.('error', 'Microphone blocked. Allow mic access, then press Start.');
+        this.cb.onStatus?.('error', 'Microphone blocked.');
       } else if (e.error === 'no-speech') {
         this.cb.onStatus?.('listening', 'Listening… try "carry", "shoot", or "press".');
       } else if (e.error !== 'aborted') {
@@ -87,9 +84,13 @@ export class VoiceController {
   }
 
   async initMicMetering() {
+    if (this.micStream || this._meteringStarted) return;
+    this._meteringStarted = true;
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (!this._meteringStarted) { stream.getTracks().forEach((t) => t.stop()); return; } // stopped meanwhile
+        this.micStream = stream;
         this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioCtx.createMediaStreamSource(this.micStream);
         this.analyser = this.audioCtx.createAnalyser();
@@ -106,6 +107,7 @@ export class VoiceController {
     if (!this.analyser) return;
     const data = new Uint8Array(this.analyser.frequencyBinCount);
     const check = () => {
+      if (!this.analyser) return;
       this.analyser.getByteTimeDomainData(data);
       let sum = 0;
       for (let i = 0; i < data.length; i++) {
@@ -200,6 +202,7 @@ export class VoiceController {
           if (['kick', 'feint', 'flick', 'jump'].includes(probe.intents[0].type)) {
             this.speculativeExecuted = true;
             this.cb.onIntents?.(probe.intents, interim.trim(), 'local_speculative');
+            this.respond(replyTo(probe.intents));
           }
         }
         this.prevInterimParse = repr;
@@ -225,31 +228,40 @@ export class VoiceController {
     }
   }
 
+  /** ECHO answers: shown in its speech bubble, and spoken when robot voice is on. */
+  respond(line) {
+    if (!line) return;
+    this.cb.onResponse?.(line);
+    this.speak(line);
+  }
+
   async handleUtterance(text) {
     if (!text) return;
     const local = parseCommand(text);
     if (local.confident && local.intents.length) {
       this.cb.onIntents?.(local.intents, text, 'local');
+      if (!local.isMacroRecord) this.respond(replyTo(local.intents));
       return;
     }
 
-    if (!hasApiKey) {
-      this.cb.onIntents?.([{ type: 'unknown' }], text, 'local');
+    const state = this.cb.getState?.() || null;
+    if (isSmallTalk(text) || !hasApiKey) {
+      this.cb.onIntents?.([], text, 'chat');
+      this.respond(chatReply(text, state || undefined));
       return;
     }
 
-    this.cb.onStatus?.('thinking', 'Processing command…');
-    const result = await parseIntentWithGemini(text);
+    // Words the local parser doesn't know go to the model, which also writes ECHO's reply
+    this.cb.onStatus?.('thinking', 'Thinking…');
+    const result = await parseIntentWithGemini(text, state);
     if (result.commands.length) {
       this.cb.onIntents?.(result.commands, text, 'gemini');
+      this.respond(result.responsePhrase || replyTo(result.commands));
     } else {
-      this.cb.onIntents?.([{ type: 'unknown' }], text, 'gemini');
+      this.cb.onIntents?.([], text, 'chat');
+      this.respond(result.responsePhrase || chatReply(text, state || undefined));
     }
-    if (result.responsePhrase && this.voiceEnabled) {
-      this.cb.onResponse?.(result.responsePhrase);
-      this.speak(result.responsePhrase);
-    }
-    if (this.isActive) this.cb.onStatus?.('listening', 'Listening — speak a command.');
+    this.cb.onStatus?.(this.isActive ? 'listening' : 'idle', '');
   }
 
   speak(text) {
@@ -277,10 +289,13 @@ export class VoiceController {
   }
 
   start() {
+    if (!this.isSupported) return false;
+    this.initMicMetering();
     this.shouldRestart = true;
     if (this.recognition && !this.isActive) {
       try { this.recognition.start(); } catch {}
     }
+    return true;
   }
 
   stop() {
@@ -289,6 +304,17 @@ export class VoiceController {
       try { this.recognition.stop(); } catch {}
     }
     this.cancelTTS();
+    this.releaseMic();
+  }
+
+  /** Let go of the microphone so the browser's recording indicator goes away. */
+  releaseMic() {
+    cancelAnimationFrame(this.levelRAF);
+    this.micStream?.getTracks().forEach((t) => t.stop());
+    this.audioCtx?.close().catch(() => {});
+    this.micStream = this.audioCtx = this.analyser = null;
+    this._meteringStarted = false;
+    this.cb.onLevel?.(0);
   }
 
   setVoiceEnabled(enabled) {

@@ -1,12 +1,11 @@
 // Serverless TTS proxy: returns Gemini neural audio (base64 PCM) for the client
 // to wrap into a WAV. Key stays server-side.
-import { BASE, TTS_MODEL, json } from './_gemini.mjs';
+import { TTS_MODELS, generate, json } from './_gemini.mjs';
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return json({ error: 'Server is missing its API key.' }, 500);
+  if (!process.env.GEMINI_API_KEY) return json({ error: 'Server is missing its API key.' }, 500);
 
   let text = '';
   let voice = 'Puck';
@@ -14,19 +13,15 @@ export default async (req) => {
   if (!text || !text.trim()) return json({ error: 'No text' }, 400);
 
   try {
-    const res = await fetch(`${BASE}/${TTS_MODEL}:generateContent?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
-        },
-      }),
+    // The TTS models need to be told to read the line aloud; given a bare phrase like "Hello there"
+    // they try to reply to it in text and refuse.
+    const data = await generate(TTS_MODELS, {
+      contents: [{ parts: [{ text: `Say this line in a quick, upbeat, playful robot voice: ${text.trim().slice(0, 400)}` }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+      },
     });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error.message);
 
     const part = data.candidates?.[0]?.content?.parts?.[0];
     const audioBase64 = part?.inlineData?.data;
