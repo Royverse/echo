@@ -11,9 +11,8 @@ const PARK_OPPONENTS = `e.defender.mesh.position.set(0,0,40);`;
 test.describe('ECHO football', () => {
   test.beforeEach(async ({ page }) => {
     page.on('pageerror', (err) => console.log('PAGE ERROR:', err.message));
-    await page.goto('/');
+    await page.goto('./?nodemo');
     await page.waitForFunction(() => window.gameEngine !== undefined);
-    await page.locator('#btn-start-keys').click();
   });
 
   test('a kick sends the ball forward', async ({ page }) => {

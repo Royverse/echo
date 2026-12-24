@@ -5,9 +5,8 @@ import { test, expect } from '@playwright/test';
 test.describe('ECHO Standing Orders & Street Mechanics', () => {
   test.beforeEach(async ({ page }) => {
     page.on('pageerror', (err) => console.log('PAGE ERROR:', err.message));
-    await page.goto('/');
+    await page.goto('./?nodemo');
     await page.waitForFunction(() => window.gameEngine !== undefined);
-    await page.locator('#btn-start-keys').click();
   });
 
   test('setting carry order autonomously moves robot toward goal with ball', async ({ page }) => {
@@ -36,9 +35,9 @@ test.describe('ECHO Standing Orders & Street Mechanics', () => {
       e.runIntents([{ type: 'feint', dir: 'left' }]);
     });
 
-    await page.waitForFunction(() => window.gameEngine.robot.mesh.position.x < -0.5, null, { timeout: 35000 });
+    await page.waitForFunction(() => window.gameEngine.robot.mesh.position.x > 0.5, null, { timeout: 35000 });
     const x = await page.evaluate(() => window.gameEngine.robot.mesh.position.x);
-    expect(x).toBeLessThan(-0.5);
+    expect(x).toBeGreaterThan(0.5); // +x is the player's left
   });
 
   test('rainbow flick lifts ball above defender reach (>1.8m)', async ({ page }) => {

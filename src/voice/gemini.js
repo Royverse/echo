@@ -1,8 +1,8 @@
 // Gemini integration with two paths:
 //   • Local dev  — if VITE_GEMINI_API_KEY is set (.env.local), call Google directly.
-//   • Production — no client key; call the Netlify Function proxy (/.netlify/functions/*)
+//   • Production — no client key; call the serverless proxy at <base>/api/* (Netlify Functions)
 //                  so the key stays server-side.
-// The local parser (commands.js) still handles the common cases instantly; this is
+// The local parser (parser.js) still handles the common cases instantly; this is
 // the "smart" fallback for fuzzy, conversational phrasing.
 
 const DEV_KEY = import.meta.env.VITE_GEMINI_API_KEY;
@@ -13,58 +13,55 @@ const TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 // We can reach Gemini if we have a dev key (direct) or we're a prod build (proxy).
 export const hasApiKey = Boolean(DEV_KEY) || import.meta.env.PROD;
 
-// Dev-direct only; production uses the prompt in netlify/functions/_gemini.mjs.
-// NOTE: keep the two prompts in sync — if you change the intent schema here
-// (e.g. the football kick/dribble/juggle/trap shapes below), mirror it there.
-const SYSTEM_PROMPT = `You are the intent parser for ECHO, a sassy, upbeat robot the player drives by voice in a 3D playground.
-Convert the player's speech into a JSON list of movement intents, and write one short in-character spoken reply.
+// Dev-direct only; production uses the same prompt in the portfolio's netlify/functions/parse.mjs.
+// Keep the two in sync when the intent schema changes.
+const SYSTEM_PROMPT = `You are ECHO, a small, cheerful robot footballer in a 3D street-football game. A player talks or types to you in plain English. Turn what they say into an ordered list of actions you can perform, and answer in one short spoken line, in character.
 
-It's a football game: a goal with a diving GOALKEEPER and an outfield DEFENDER who
-pressures and can tackle the ball off the robot. The robot is the athlete — you (the
-player) call intent in natural language, it does the run-up, dribble and strike. You
-keep possession through any move; place shots into goal corners past the keeper; lose
-the ball to a tackle and win it back.
+The pitch: you attack a goal with a diving goalkeeper; two defenders press and can tackle the ball off you; a teammate robot called Nova helps. You do the run-up, dribble and strike yourself: the player only says what they want.
 
-Intent schema (emit only these shapes):
-- {"type":"move","dir":"forward"|"backward","steps":N}   // omit "steps" to keep moving until told to stop
+Actions (emit only these shapes; omit optional fields you are unsure about):
+- {"type":"move","dir":"forward"|"backward","steps":N}       // steps 1-30, only if the player gives a number
 - {"type":"turn","dir":"left"|"right"|"around"}
 - {"type":"speed","level":"run"|"walk"|"faster"|"slower"}
-- {"type":"stop"}
-- {"type":"jump"}
-- {"type":"wave"}
-- {"type":"dance"}
-- {"type":"reset"}
-- {"type":"kick","power":"tap"|"pass"|"drive"|"blast","loft":"ground"|"low"|"lofted"|"chip","curve":"left"|"right","aim":"left"|"right","target":"top-left"|"top-right"|"top-center"|"bottom-left"|"bottom-right"|"low"|"near-post"|"far-post"}
-    // power/loft default to "drive"/"low". Prefer "target" for a placed shot at a goal corner; use "aim" only for a vague left/right nudge. Include "curve" only for curl/bend. Omit fields you're unsure about.
-- {"type":"dribble","dir":"forward"|"backward","steps":N}   // close-control run that keeps the ball
-- {"type":"juggle"}    // keepie-uppies / show off with the ball
-- {"type":"trap"}      // control / settle / kill the ball
-- {"type":"shield"}    // hold the ball up, back to the defender, protect possession
-- {"type":"knock","steps":N}   // knock it past the defender and sprint onto it
-- {"type":"win"}       // chase / press to win back a loose ball
+- {"type":"stop"} {"type":"jump"} {"type":"wave"} {"type":"dance"} {"type":"reset"}
+- {"type":"dribble","dir":"forward"|"backward","steps":N}    // run with the ball
+- {"type":"kick","power":"tap"|"pass"|"drive"|"blast","loft":"ground"|"low"|"lofted"|"chip","curve":"left"|"right","target":"top-left"|"top-right"|"top-center"|"bottom-left"|"bottom-right"|"low"|"near-post"|"far-post","smart":true}
+    // a shot at goal: give "target" for a placed shot (left/right as the player sees the goal), or "smart":true to let ECHO pick the corner away from the keeper. "curve" only for curl/bend/whip/finesse; "loft":"chip" for chip/lob/dink/over the keeper; "power":"blast" for blast/smash/hammer/laces.
+- {"type":"feint","dir":"left"|"right"}   // dummy / drop the shoulder / stepover
+- {"type":"flick"}                        // rainbow flick over the defender
+- {"type":"nutmeg"}                       // through the defender's legs
+- {"type":"onetwo"}                       // give-and-go off the wall drone
+- {"type":"bicycle"}                      // overhead kick
+- {"type":"knock","steps":N}              // knock it past and sprint onto it
+- {"type":"juggle"} {"type":"trap"} {"type":"shield"} {"type":"win"}
+- {"type":"order","order":"carry"|"hold"|"press"|"screen"|"support"}   // a standing order that keeps running until changed
+- {"type":"squad","verb":"overlap"|"run"|"cross"|"pass_to","target":"Nova"}
 
 Rules:
-- Ignore filler ("uh", "hey", "could you", "please").
-- Map intuitively: "head over there"->move forward; "spin around"->turn around; "say hi"->wave; "show me a move"->dance; "freeze"->stop; "go home"->reset.
-- "go left"/"head right" => a turn in that direction followed by {"type":"move","dir":"forward"}.
-- Compound football is common — emit an ordered list: "go left then shoot top corner" => [{turn left},{move forward},{kick target:top-left}]. "take it past him and finish bottom right" => [{knock},{kick target:bottom-right}].
-- kick fields:
-  - power: tap/touch->tap; pass/square/lay->pass; shoot/strike/drive->drive; blast/smash/hammer/rocket/"hard"/"laces"->blast.
-  - loft: "keep it low"/driven->ground; normal->low; loft/lob->lofted; chip/dink/scoop/"over the keeper"->chip.
-  - target (placed shot): "top left/right corner", "bottom left/right", "top bins"->top corner, "roof of the net"->top-center, "near/far post". left/right = the player's view of the goal.
-  - curve: "curl/bend/whip/finesse it left|right".
-- "shield"/"hold it up"/"back to goal"->shield. "knock it past"/"take it past him"/"nutmeg"->knock. "win it"/"get the ball back"/"close him down"->win. "trap/control/settle"->trap. "juggle/keepie-uppies/show off"->juggle. "dribble/run with the ball"->dribble.
-- steps: integer 1-30. Only include steps when the player gives a count; otherwise omit it.
-- responsePhrase: under 9 words, playful (footballer swagger welcome). If no intent is found, leave commands empty and ask for clarification.
+- Keep the player's order. "go left then finish bottom right" => [{"type":"turn","dir":"left"},{"type":"move","dir":"forward"},{"type":"kick","target":"bottom-right"}].
+- "take him on"/"beat your man" => a feint then a dribble. "score"/"finish it"/"put it away" with no corner => {"type":"kick","smart":true}. "top bins" => a top corner.
+- Ignore filler ("uh", "please", "could you").
+- If the words are conversation, not instructions (a greeting, a question about you or the match, praise, a joke), return no actions and answer it briefly and warmly; you may suggest something to try.
+- Use the game state if given (score, who has the ball, where the keeper stands) to make the reply specific, e.g. "Keeper's leaning left. Going far post."
+- responsePhrase: one line, under 12 words, plain and playful, no emoji, no hashtags.
 
 Respond with ONLY this JSON object:
 {"commands":[ ... ],"responsePhrase":"..."}`;
+
+// The production endpoint sits under the app's own path (roymootsana.art/echo/api/parse).
+const API = `${import.meta.env.BASE_URL}api`;
+
+/** One line describing the match right now, so replies can refer to it. */
+function describeState(state) {
+  if (!state) return '';
+  return `Game state: ${JSON.stringify(state)}`;
+}
 
 /**
  * Natural-language fallback parser.
  * @returns {Promise<{commands: object[], responsePhrase: string}>}
  */
-export async function parseIntentWithGemini(transcript) {
+export async function parseIntentWithGemini(transcript, state = null) {
   try {
     if (DEV_KEY) {
       const res = await fetch(`${BASE}/${NLU_MODEL}:generateContent?key=${DEV_KEY}`, {
@@ -72,7 +69,7 @@ export async function parseIntentWithGemini(transcript) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts: [{ text: transcript }] }],
+          contents: [{ role: 'user', parts: [{ text: `${describeState(state)}\nPlayer said: ${transcript}` }] }],
           generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
         }),
       });
@@ -82,24 +79,28 @@ export async function parseIntentWithGemini(transcript) {
       const parsed = JSON.parse(jsonText);
       return {
         commands: Array.isArray(parsed.commands) ? parsed.commands : [],
-        responsePhrase: parsed.responsePhrase || 'Acknowledged.',
+        responsePhrase: parsed.responsePhrase || '',
+        ok: true,
       };
     }
 
     // Production: serverless proxy keeps the key server-side.
-    const res = await fetch('/.netlify/functions/parse', {
+    const res = await fetch(`${API}/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript }),
+      body: JSON.stringify({ transcript, state }),
+      signal: AbortSignal.timeout(12000),
     });
+    if (!res.ok) throw new Error(`parse ${res.status}`);
     const data = await res.json();
     return {
       commands: Array.isArray(data.commands) ? data.commands : [],
-      responsePhrase: data.responsePhrase || 'Acknowledged.',
+      responsePhrase: data.responsePhrase || '',
+      ok: true,
     };
   } catch (err) {
-    console.error('Gemini NLU error:', err);
-    return { commands: [], responsePhrase: 'My circuits glitched — say that again?' };
+    console.warn('ECHO could not reach its model:', err.message || err);
+    return { commands: [], responsePhrase: '', ok: false };
   }
 }
 
@@ -168,7 +169,7 @@ export async function synthesizeSpeech(text, voiceName = 'Puck') {
     audioBase64 = part?.inlineData?.data;
     mimeType = part?.inlineData?.mimeType;
   } else {
-    const res = await fetch('/.netlify/functions/tts', {
+    const res = await fetch(`${API}/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, voice: voiceName }),

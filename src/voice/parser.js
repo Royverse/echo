@@ -339,4 +339,18 @@ export function parseCommand(text) {
   return { intents: [], confident: false };
 }
 
+/**
+ * Parse without side effects (the "again" memory is left alone): used to preview a plan while it is
+ * still being typed or spoken.
+ */
+export function previewCommand(text) {
+  const saved = lastExecutedAction;
+  try {
+    const result = parseCommand(text);
+    return result.isMacroRecord ? { intents: [], confident: false } : result;
+  } finally {
+    lastExecutedAction = saved;
+  }
+}
+
 export { MAX_STEPS, CONTINUOUS_STEPS };

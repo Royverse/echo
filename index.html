@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-    <title>ECHO · Voice-Driven 3D Arcade Football</title>
+    <title>ECHO · A robot footballer you direct in plain English</title>
 
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -17,11 +17,11 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
 
-    <meta name="description" content="ECHO — voice-driven 3D arcade street football sandbox. Direct your team in continuous real-time matches using your voice." />
-    <meta property="og:title" content="ECHO · Voice-Driven 3D Arcade Football" />
-    <meta property="og:description" content="Command a live street-football squad with your voice. Never goes dead." />
+    <meta name="description" content="ECHO is a small robot footballer you direct in plain English, by voice or by typing. It shows the plan it understood, then plays it." />
+    <meta property="og:title" content="ECHO · A robot footballer you direct in plain English" />
+    <meta property="og:description" content="Say or type a plan, see what ECHO understood, then watch it play." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
   
@@ -30,7 +30,7 @@
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "ECHO",
-    "description": "Voice-driven 3D arcade street football sandbox powered by Three.js and Web Speech API.",
+    "description": "A robot footballer you direct in plain English, by voice or typing. Three.js, the Web Speech API and Gemini.",
     "applicationCategory": "GameApplication",
     "author": {
       "@type": "Person",
@@ -204,7 +204,7 @@
         </div>
         <div class="preloader-text-group">
           <h1 class="preloader-title">ECHO</h1>
-          <p class="preloader-subtitle">Voice-Controlled Spatial Sandbox</p>
+          <p class="preloader-subtitle">Robot football in plain English</p>
         </div>
         <div class="preloader-meter-bar">
           <div class="preloader-meter-fill"></div>
@@ -240,224 +240,170 @@
 
     <div id="scene"></div>
 
-    <!-- HUD -->
     <main id="hud">
-      <!-- Top bar -->
       <header class="topbar">
         <div class="brand">
-          <span class="mark neon-cyan">ECH</span><span class="mark neon-magenta">O</span>
-          <span class="tag">CAPTAIN MODE</span>
+          <span class="mark">ECHO</span>
+          <span class="tagline">A robot footballer you direct in plain English.</span>
         </div>
-        <div class="top-controls">
-          <div id="flow-meter" class="flow-meter" title="Flow Chain Multiplier">
-            <span class="flow-flame">🔥</span>
-            <span id="flow-tier" class="flow-tier">COOL 1.0x</span>
-            <div class="flow-track"><div id="flow-fill" class="flow-fill"></div></div>
+        <div class="top-right">
+          <div id="scoreboard" class="scoreboard" aria-label="Score">
+            <b id="sb-goals">0</b><span>goals</span><i></i><b id="sb-saves">0</b><span>saved</span>
           </div>
-          <button id="btn-cam" class="pill" title="Camera mode (C)" aria-label="Camera mode">◎<span class="pill-label"> FOLLOW</span></button>
-          <button id="btn-voice" class="pill on" title="Robot voice replies" aria-label="Toggle voice replies">🗣<span class="pill-label"> VOICE</span></button>
-          <button id="btn-sound" class="pill on" title="Sound effects (M)" aria-label="Toggle sound effects">♪<span class="pill-label"> SOUND</span></button>
-          <button id="btn-help" class="pill" title="Commands & controls (?)" aria-label="Toggle help drawer">?<span class="pill-label"> HELP</span></button>
+          <button id="btn-cam" class="icon-pill" title="Camera: follow or orbit (C)" aria-label="Switch camera" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>
+          </button>
+          <button id="btn-voice" class="icon-pill" title="ECHO speaks its replies" aria-label="Spoken replies" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+          </button>
+          <button id="btn-sound" class="icon-pill on" title="Sound effects (M)" aria-label="Sound effects" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+          </button>
+          <button id="btn-help" class="text-pill" title="Everything ECHO understands (?)" aria-label="Show commands" aria-expanded="false">Commands</button>
         </div>
       </header>
 
-      <!-- Top-center: football scoreboard -->
-      <div id="scoreboard" class="scoreboard">
-        <span class="sb-cell"><span class="sb-ico">⚽</span><b id="sb-goals">0</b><span class="sb-lbl">player</span></span>
-        <span class="sb-div"></span>
-        <span class="sb-cell"><span class="sb-ico">🧤</span><b id="sb-saves">0</b><span class="sb-lbl">saves</span></span>
+      <div class="status" aria-hidden="true">
+        <span id="ball-state" class="ball-state">Loose ball</span>
+        <span id="action-label" class="action">Idle</span>
       </div>
+      <div id="order-chip" class="order-chip hidden"><span id="order-label"></span></div>
+      <div id="flash" class="flash" aria-live="assertive"></div>
+      <div id="juggle-counter" class="juggle-counter"><b id="jc-value">0</b><span>keepie-uppies</span></div>
 
-      <!-- Standing Order Chip (Active autonomous order) -->
-      <div id="order-chip" class="order-chip hidden">
-        <span id="order-icon" class="order-icon">⚡</span>
-        <span id="order-label" class="order-label">CARRY → GOAL</span>
-      </div>
+      <!-- ECHO's speech bubble: follows its head on screen -->
+      <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="bubble-text"></span></div>
 
-      <!-- Center: momentary GOAL! / SAVED! banner -->
-      <div id="flash" class="flash"></div>
-
-      <!-- Voice state banner -->
-      <div id="voice-state" class="voice-state off">
-        <span class="vs-visual">
-          <span class="eq"><i></i><i></i><i></i><i></i><i></i></span>
-          <span class="vs-spinner"></span>
-        </span>
-        <span class="vs-copy">
-          <strong id="vs-title">MIC OFF</strong>
-          <span id="vs-hint">Click the mic or hold Space to talk.</span>
-        </span>
-      </div>
-
-      <!-- Dynamic Contextual Suggestion Chips -->
-      <div id="suggestion-strip" class="suggestion-strip">
-        <span class="sugg-hint">TRY:</span>
-        <div id="suggestion-chips" class="suggestion-chips">
-          <button class="chip sugg-chip" data-cmd="carry forward">Carry</button>
-          <button class="chip sugg-chip" data-cmd="feint left">Feint</button>
-          <button class="chip sugg-chip" data-cmd="shoot top corner">Top Bins</button>
-        </div>
-      </div>
-
-      <!-- Bottom-left: microphone -->
-      <section class="mic-cluster">
-        <button id="mic-orb" class="mic-orb idle" title="Toggle microphone (Space for Push-to-Talk)" aria-label="Toggle microphone">
-          <span class="level-ring"></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-            <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-            <line x1="12" x2="12" y1="19" y2="22" />
-          </svg>
-        </button>
-        <div class="mic-meta">
-          <div id="mic-status" class="mic-status">Mic off — click the orb or hold Space</div>
-          <div id="transcript" class="transcript"></div>
-        </div>
+      <section class="dock">
+        <div id="plan" class="plan"></div>
+        <div id="suggestions" class="suggestions" aria-label="Things to try"></div>
+        <form id="composer" class="composer" autocomplete="off">
+          <button type="button" id="mic" class="mic" aria-label="Talk to ECHO" title="Talk to ECHO (hold Space)">
+            <span class="level"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M18.5 11a6.5 6.5 0 0 1-13 0M12 17.5V21"/></svg>
+          </button>
+          <div class="field">
+            <input id="cmd-input" type="text" enterkeyhint="send" aria-label="Tell ECHO what to do" placeholder="Tell ECHO what to do" spellcheck="false" />
+            <span id="demo-tag" class="demo-tag">Demo, type to take over</span>
+          </div>
+          <button type="submit" id="btn-cmd-send" class="send" aria-label="Send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+        <div id="preview" class="preview" aria-live="polite"></div>
       </section>
 
-      <!-- Bottom-center: command queue -->
-      <div id="queue-strip" class="queue-strip"></div>
-
-      <!-- Bottom-center: telemetry -->
-      <section class="telemetry">
-        <div id="ball-state" class="ball-state">LOOSE BALL</div>
-        <div id="action-label" class="action">IDLE</div>
-        <div class="speed-track"><div id="speed-fill" class="speed-fill"></div></div>
-        <div id="juggle-counter" class="juggle-counter">
-          <span class="jc-ball">⚽</span>
-          <b id="jc-value">0</b>
-          <span class="jc-label">keepie-uppies</span>
-        </div>
-      </section>
-
-      <!-- Robot speech bubble -->
-      <div id="bot-response" class="bot-response"></div>
-
-      <!-- Slide-in drawer: commands + manual deck -->
-      <aside id="help-drawer" class="drawer">
+      <aside id="help-drawer" class="drawer" aria-label="Commands">
         <div class="drawer-head">
-          <h2>CAPTAIN CONTROLS</h2>
-          <button id="btn-help-close" class="icon-btn" aria-label="Close help drawer">✕</button>
+          <h2>What ECHO understands</h2>
+          <button id="btn-help-close" class="icon-btn" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
         </div>
 
         <div class="drawer-scroll">
+          <p class="lede">Say it or type it, in your own words. Join moves with "then" and ECHO does them in order. Anything it doesn't recognise goes to a language model, which answers in character.</p>
+
           <div class="block">
-            <h3>SPEAK OR TYPE</h3>
-            <div class="manual">
-              <input id="cmd-input" type="text" aria-label="Type speech command" placeholder='Try: "carry... shield... shoot far post"' autocomplete="off" />
-              <button id="btn-cmd-send" class="send">SEND</button>
+            <h3>Shooting</h3>
+            <div class="chips">
+              <button class="chip" data-cmd="shoot">Shoot</button>
+              <button class="chip" data-cmd="shoot top left corner">Top left</button>
+              <button class="chip" data-cmd="shoot top right corner">Top right</button>
+              <button class="chip" data-cmd="curl it into the top corner">Curl it top corner</button>
+              <button class="chip" data-cmd="chip the keeper">Chip the keeper</button>
+              <button class="chip" data-cmd="blast it low">Blast it low</button>
+              <button class="chip" data-cmd="knuckleball">Knuckleball</button>
             </div>
-            
-            <h4 class="sub-head">MOTION</h4>
+          </div>
+
+          <div class="block">
+            <h3>Beating a defender</h3>
+            <div class="chips">
+              <button class="chip" data-cmd="feint left">Feint left</button>
+              <button class="chip" data-cmd="feint right">Feint right</button>
+              <button class="chip" data-cmd="rainbow flick">Rainbow flick</button>
+              <button class="chip" data-cmd="nutmeg">Nutmeg</button>
+              <button class="chip" data-cmd="one two">One-two</button>
+              <button class="chip" data-cmd="knock it past him">Knock it past</button>
+              <button class="chip" data-cmd="bicycle kick">Bicycle kick</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>On the ball</h3>
+            <div class="chips">
+              <button class="chip" data-cmd="dribble forward">Dribble</button>
+              <button class="chip" data-cmd="juggle">Juggle</button>
+              <button class="chip" data-cmd="shield">Shield</button>
+              <button class="chip" data-cmd="trap it">Trap</button>
+              <button class="chip" data-cmd="pass to Nova">Pass to Nova</button>
+              <button class="chip" data-cmd="cross it">Cross</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>Moving</h3>
             <div class="chips">
               <button class="chip" data-cmd="walk forward">Walk</button>
               <button class="chip" data-cmd="run forward">Run</button>
-              <button class="chip" data-cmd="walk back 3 steps">Back 3</button>
-              <button class="chip" data-cmd="turn left">Turn L</button>
-              <button class="chip" data-cmd="turn right">Turn R</button>
-              <button class="chip" data-cmd="turn around">About-face</button>
+              <button class="chip" data-cmd="walk back 3 steps">Back 3 steps</button>
+              <button class="chip" data-cmd="turn left">Turn left</button>
+              <button class="chip" data-cmd="turn right">Turn right</button>
+              <button class="chip" data-cmd="turn around">Turn around</button>
               <button class="chip" data-cmd="jump">Jump</button>
               <button class="chip" data-cmd="wave">Wave</button>
               <button class="chip" data-cmd="dance">Dance</button>
-              <button class="chip" data-cmd="go home">Recenter</button>
+              <button class="chip" data-cmd="go home">Back to the middle</button>
               <button class="chip stop" data-cmd="stop">Stop</button>
-            </div>
-
-            <h4 class="sub-head">STANDING ORDERS</h4>
-            <div class="chips chips-orders">
-              <button class="chip order-btn" data-cmd="carry">Carry ⚡</button>
-              <button class="chip order-btn" data-cmd="hold up the ball">Hold 🛡️</button>
-              <button class="chip order-btn" data-cmd="press and win it">Press 🎯</button>
-              <button class="chip order-btn" data-cmd="screen the goal">Screen 🧱</button>
-              <button class="chip order-btn" data-cmd="support">Support 🤝</button>
-            </div>
-
-            <h4 class="sub-head">STREET TRICKS</h4>
-            <div class="chips chips-ball">
-              <button class="chip trick-btn" data-cmd="feint left">Feint L</button>
-              <button class="chip trick-btn" data-cmd="feint right">Feint R</button>
-              <button class="chip trick-btn" data-cmd="rainbow flick">Flick 🌈</button>
-              <button class="chip trick-btn" data-cmd="one two">1-2 Wall ⚽</button>
-              <button class="chip trick-btn" data-cmd="nutmeg">Nutmeg</button>
-              <button class="chip trick-btn" data-cmd="bicycle kick">Bicycle 🤸</button>
-            </div>
-
-            <h4 class="sub-head">SQUAD VERBS</h4>
-            <div class="chips chips-squad">
-              <button class="chip squad-btn" data-cmd="overlap right">Overlap R</button>
-              <button class="chip squad-btn" data-cmd="make a run">Make Run</button>
-              <button class="chip squad-btn" data-cmd="cross it">Cross</button>
-              <button class="chip squad-btn" data-cmd="pass to Nova">To Nova</button>
-            </div>
-
-            <h4 class="sub-head">FINISHING</h4>
-            <div class="chips chips-shot">
-              <button class="chip shot" data-cmd="shoot">Smart Shot</button>
-              <button class="chip shot" data-cmd="shoot top left corner">Top L</button>
-              <button class="chip shot" data-cmd="shoot top right corner">Top R</button>
-              <button class="chip shot" data-cmd="curl it into the top corner">Curl Top</button>
-              <button class="chip shot" data-cmd="knuckleball">Knuckle</button>
-              <button class="chip shot" data-cmd="blast it down the middle">Blast</button>
-              <button class="chip stop" data-cmd="stop">STOP</button>
             </div>
           </div>
 
           <div class="block">
-            <h3>VOICE TACTICS</h3>
-            <ul class="examples">
-              <li><b>“carry... shoot far post”</b> — continuous flow; doesn't stop.</li>
-              <li><b>“feint left”, “rainbow flick”</b> — bypass lunging defenders.</li>
-              <li><b>“one two”</b> — wall pass drone return pass into your run.</li>
-              <li><b>“overlap right then cross”</b> — squad play with Nova.</li>
-              <li><b>“call that blitz”</b> — saves compound play as custom macro!</li>
-              <li><b>“stop” / “freeze”</b> — instant purge of all actions & orders.</li>
-            </ul>
+            <h3>Standing orders</h3>
+            <p class="note">These keep running until you change them.</p>
+            <div class="chips">
+              <button class="chip" data-cmd="carry">Carry</button>
+              <button class="chip" data-cmd="hold up the ball">Hold it up</button>
+              <button class="chip" data-cmd="press and win it">Press</button>
+              <button class="chip" data-cmd="screen the goal">Screen</button>
+              <button class="chip" data-cmd="support">Support</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>Plays you name</h3>
+            <p class="note">After a plan of two or more moves, say "call that blitz". Then "blitz" runs it again.</p>
           </div>
 
           <div class="block keys-block">
-            <h3>KEYBOARD SHORTCUTS</h3>
+            <h3>Keyboard</h3>
             <div class="keys">
-              <span><kbd>W</kbd>/<kbd>↑</kbd> forward</span>
-              <span><kbd>S</kbd>/<kbd>↓</kbd> reverse</span>
-              <span><kbd>A</kbd>/<kbd>←</kbd> steer left</span>
-              <span><kbd>D</kbd>/<kbd>→</kbd> steer right</span>
+              <span><kbd>W A S D</kbd> move and steer</span>
               <span><kbd>Shift</kbd> sprint</span>
-              <span><kbd>Space</kbd> PTT / Jump</span>
+              <span><kbd>Space</kbd> hold to talk, tap to jump</span>
               <span><kbd>E</kbd> kick</span>
               <span><kbd>Q</kbd> feint</span>
               <span><kbd>Z</kbd> flick</span>
               <span><kbd>X</kbd> one-two</span>
               <span><kbd>C</kbd> camera</span>
+              <span><kbd>/</kbd> type to ECHO</span>
               <span><kbd>Esc</kbd> stop</span>
             </div>
           </div>
 
           <div class="block">
-            <h3>LOG</h3>
+            <h3>Conversation</h3>
             <div id="feed" class="feed"></div>
           </div>
+
+          <a class="source" href="https://github.com/Royverse/echo" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            <span>Source on GitHub</span>
+          </a>
         </div>
       </aside>
     </main>
-
-    <!-- Splash Screen -->
-    <div id="splash" class="splash">
-      <div class="splash-card">
-        <div class="splash-logo"><span class="neon-cyan">ECH</span><span class="neon-magenta">O</span></div>
-        <p class="splash-sub">Continuous Voice-Driven 3D Arcade Football.</p>
-        <div class="splash-actions">
-          <button id="btn-start-voice" class="btn-primary">🎙 Start Captain Mode</button>
-          <button id="btn-start-keys" class="btn-ghost">⌨ Keyboard Deck</button>
-        </div>
-        <p class="splash-hint">Say “carry”, “feint left”, “shoot top bins”. <span id="splash-talk">Press Space anytime to talk.</span></p>
-        <a class="splash-source" href="https://github.com/Royverse/echo" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
-          </svg>
-          <span>Open source on GitHub</span>
-        </a>
-      </div>
-    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

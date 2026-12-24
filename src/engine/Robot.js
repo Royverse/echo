@@ -34,10 +34,10 @@ export class Robot {
   }
 
   buildRobot() {
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x505763, roughness: 0.35, metalness: 0.85 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x788394, roughness: 0.4, metalness: 0.7 });
-    const glowCyan = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.4, roughness: 0.2, metalness: 0.1 });
-    const glowMagenta = new THREE.MeshStandardMaterial({ color: 0xff2d78, emissive: 0xff2d78, emissiveIntensity: 0.4, roughness: 0.2 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, roughness: 0.42, metalness: 0.55 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xc9d2de, roughness: 0.45, metalness: 0.5 });
+    const glowCyan = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2.2, roughness: 0.2, metalness: 0.1 });
+    const glowMagenta = new THREE.MeshStandardMaterial({ color: 0xff2d78, emissive: 0xff2d78, emissiveIntensity: 2.2, roughness: 0.2 });
     this.glowCyan = glowCyan;
     this.glowMagenta = glowMagenta;
 
@@ -62,6 +62,11 @@ export class Robot {
     this.coreLight = new THREE.PointLight(0x00e5ff, 2.2, 4, 2);
     this.coreLight.position.set(0, 0.12, 0.5);
     this.torso.add(this.coreLight);
+
+    // Back light: a thin glowing spine, so the chase camera sees the robot's colour too
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.03), glowCyan);
+    spine.position.set(0, 0.02, -0.31);
+    this.torso.add(spine);
 
     // Head + neck
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.15, 12), trimMat);

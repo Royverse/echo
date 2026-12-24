@@ -1,6 +1,8 @@
 // playwright.config.js
 import { defineConfig, devices } from '@playwright/test';
 
+const PORT = process.env.PORT || 5174;
+
 export default defineConfig({
   testDir: './tests',
   /* Maximum time one test can run for. Headroom for cold-start dep optimization
@@ -23,7 +25,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:5174',
+    baseURL: `http://localhost:${PORT}/echo/`,
 
     /* Collect trace when retrying the failed test. */
     trace: 'on-first-retry',
@@ -41,8 +43,8 @@ export default defineConfig({
      Playwright's own server lands on the URL it waits for (a bare `npm run dev`
      defaults Vite to 5173 and the wait times out). */
   webServer: {
-    command: 'npm run dev -- --port 5174 --strictPort',
-    url: 'http://localhost:5174',
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort`, // the production build: it is what talks to /echo/api
+    url: `http://localhost:${PORT}/echo/`,
     reuseExistingServer: true,
     timeout: 120000,
   },

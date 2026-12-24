@@ -41,25 +41,28 @@ non-blocking modifier. `stop` clears everything. The HUD reflects the queue via 
 
 | File | Responsibility |
 | --- | --- |
-| `src/main.js` | Wiring only: constructs the engine/voice/sound, binds DOM + keyboard, renders HUD state. No game logic. |
+| `src/main.js` | Wiring only: engine/voice/sound, the composer (typed and spoken input share it), the live plan preview, ECHO's speech bubble, and the attract-mode demo (`?nodemo` turns it off). No game logic. |
 | `src/engine/GameEngine.js` | Scene, lights, environment, render loop, **momentum locomotion**, the **command queue**, chase camera. |
 | `src/engine/Robot.js` | Procedural Three.js rig + animation. Pure: it's told `{speed, turnRate, ...}` and poses itself. |
+| `src/engine/Stadium.js` | Scenery only: painted pitch (canvas texture), gradient sky, floodlights, perimeter wall. |
+| `src/engine/PlanOverlay.js` | Draws a queued shot's predicted arc and goal reticle, simulated with the ball's own physics. |
 | `src/voice/VoiceController.js` | Web Speech recognition, mic-level metering, status, and layered TTS. Emits intents via callbacks. |
 | `src/voice/parser.js` | Local intent parser. Instant, no network. Splits run-on speech into ordered clauses. |
-| `src/voice/gemini.js` | Gemini NLU + TTS. Dev-direct (VITE key) or serverless proxy (prod). |
+| `src/voice/gemini.js` | Gemini NLU + TTS. Dev-direct (VITE key) or `<base>/api/*` proxy in prod, sent with a short game state. |
+| `src/voice/replies.js` | ECHO's own lines with no network: replies to plans, reactions to goals/saves/tackles, small talk. |
 | `src/audio/SoundManager.js` | Procedural Web Audio SFX + ambient drone. Everything routes through a master gain. |
-| `netlify/functions/*` | Serverless Gemini proxy so the key stays server-side. `_gemini.mjs` holds the shared prompt. |
+| `netlify/functions/*` | Copies of the portfolio's functions (`roymootsana.art/echo/api/*` is served from `portfolio-v1/netlify/functions`). `parse.mjs` holds the prompt and validates every action the model returns. |
 
 ## Recipe: add a new voice command end-to-end
 
 Say you want **“crouch”**. Touch these four places, in order:
 
 1. **`src/voice/parser.js`** — recognize the words in `parseClause`, push `{ type: 'crouch' }`.
-2. **`netlify/functions/_gemini.mjs`** (+ the mirrored prompt in `src/voice/gemini.js`) — add `crouch` to the
-   schema so fuzzy phrasing maps to it too.
+2. **`parse.mjs`** in `portfolio-v1/netlify/functions` (+ the mirrored prompt in `src/voice/gemini.js`, and the copy
+   here) — add `crouch` to the prompt and to the validator so fuzzy phrasing maps to it too.
 3. **`src/engine/GameEngine.js`** — handle it in `beginAction()` (return `true` if it should block the queue
    until done), add a completion hook that calls `finishActive()`, and a `labelFor()` entry for the HUD chip.
-4. **`index.html`** — add it to the command reference / quick-chips so it's discoverable.
+4. **`index.html`** — add it to the Commands drawer, and a reply line in `src/voice/replies.js`.
 
 That's the whole pattern: **parser → schema → engine action + completion + label → docs.**
 
@@ -79,7 +82,7 @@ That's the whole pattern: **parser → schema → engine action + completion + l
 npm run dev       # Vite dev server (use a real browser tab for the mic)
 npm run build     # production build → dist/
 npm run preview   # serve the production build
-npm test          # Playwright E2E (runs with --workers=1 to avoid WebGL contention)
+npm test          # Playwright E2E against the production build (PORT=… to pick the port; /echo/api is mocked)
 ```
 
 ## Gotchas
@@ -89,6 +92,9 @@ npm test          # Playwright E2E (runs with --workers=1 to avoid WebGL content
 - **Key handling differs by mode.** `VITE_GEMINI_API_KEY` lives in `.env.development.local` (dev only, never
   bundled). Production uses server-side `GEMINI_API_KEY` via the functions. Never put the key in `.env.local`
   or `.env` — those load during `vite build` and would ship it.
+- **Left is +x.** The chase camera looks down +z, so the player's left (and "top left" in the goal) is +x.
+- **The mic is only opened when asked** (mic button or holding Space) and released on stop. Firefox has no
+  speech recognition: the mic shows as unavailable and typing does everything.
 - **Robot voice (TTS) is off by default** — it gated the mic and broke back-to-back commands. The toggle is
   the VOICE pill. If you re-enable it by default, restore the mic-bleed guard in `VoiceController`.
 - **Continuous recognition self-restarts** on `onend`; don't assume a single session.
