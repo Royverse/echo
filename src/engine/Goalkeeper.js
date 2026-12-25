@@ -1,12 +1,14 @@
 // Procedural goalkeeper with full FSM:
 // SET -> SHUFFLE -> RUSH -> DIVE -> RECOVER,
 // positioning along the ball-goal bisector, reaction delay,
-// wind-up telegraph lean, and multi-tier trajectory simulation.
+// wind-up telegraph lean, and a read of the ball's flight, curl included.
 import * as THREE from 'three';
 import { Config } from '../core/Config.js';
 import { events } from '../core/EventBus.js';
+import { Robot } from './Robot.js';
+import { RNG } from '../core/RNG.js';
+import { fly } from '../plan/ballistics.js';
 
-const GRAVITY = Config.PHYSICS.GRAVITY;
 const TRACK_SPEED = Config.KEEPER.TRACK_SPEED;
 const TRACK_BIAS = Config.KEEPER.TRACK_BIAS;
 const DIVE_REACH = Config.KEEPER.DIVE_REACH;
@@ -17,11 +19,10 @@ const RUSH_SPEED = Config.KEEPER.RUSH_SPEED;
 const RECOVER_TIME = Config.KEEPER.RECOVER_TIME;
 
 export class Goalkeeper {
-  constructor(goal, tier = 2) {
+  constructor(goal) {
     this.goal = goal;
     this.homeZ = goal.z - 0.6;
     this.half = goal.w / 2 - 0.5;
-    this.tier = tier; // 1: straight line, 2: curl simulator, 3: topspin simulator
 
     this.fsmState = 'SET'; // 'SET' | 'SHUFFLE' | 'RUSH' | 'DIVE' | 'RECOVER'
     this.x = 0;
@@ -37,59 +38,11 @@ export class Goalkeeper {
     this.divePredY = 1.0;
     this.diveDir = 0;
     this.reachPoint = new THREE.Vector3(0, 1.0, this.homeZ);
-    this.CATCH = CATCH;
 
-    this.mesh = new THREE.Group();
-    this.build();
+    this.robot = new Robot({ body: 0x3f8f6b, trim: 0xe3f3ea, joint: 0x20382d, glow: 0x5dffb0, tip: 0xffe14d, light: false });
+    this.mesh = this.robot.mesh;
+    this.mesh.rotation.y = Math.PI; // facing up the pitch
     this.reset();
-  }
-
-  build() {
-    const kit = new THREE.MeshStandardMaterial({ color: 0x2fe08a, roughness: 0.5, metalness: 0.1 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x14361f, roughness: 0.6 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0xffe14d, emissive: 0xffe14d, emissiveIntensity: 0.25, roughness: 0.4 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xcf9b6a, roughness: 0.6 });
-
-    this.body = new THREE.Group();
-    this.mesh.add(this.body);
-
-    const legGeo = new THREE.BoxGeometry(0.22, 0.7, 0.24);
-    this.legL = new THREE.Mesh(legGeo, dark);
-    this.legL.position.set(-0.16, 0.35, 0);
-    this.legL.castShadow = true;
-    this.body.add(this.legL);
-
-    this.legR = this.legL.clone();
-    this.legR.position.x = 0.16;
-    this.body.add(this.legR);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.34), kit);
-    torso.position.y = 1.1;
-    torso.castShadow = true;
-    this.body.add(torso);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), skin);
-    head.position.y = 1.72;
-    head.castShadow = true;
-    this.body.add(head);
-
-    const buildArm = (side) => {
-      const arm = new THREE.Group();
-      arm.position.set(0.34 * side, 1.42, 0);
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.52, 0.15), kit);
-      upper.position.y = -0.26;
-      upper.castShadow = true;
-      arm.add(upper);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), glove);
-      hand.position.y = -0.56;
-      arm.add(hand);
-      this.body.add(arm);
-      return arm;
-    };
-    this.armL = buildArm(-1);
-    this.armR = buildArm(1);
-    this.armL.rotation.z = 0.35;
-    this.armR.rotation.z = -0.35;
   }
 
   reset() {
@@ -100,9 +53,8 @@ export class Goalkeeper {
     this.pendingShot = null;
     this.x = 0;
     this.z = this.homeZ;
-    this.mesh.position.set(0, 0, this.homeZ);
-    this.body.rotation.set(0, 0, 0);
-    this.body.position.set(0, 0, 0);
+    this.lastX = 0;
+    this.mesh.position.set(0, this.robot.defaultHeight, this.homeZ);
   }
 
   onSave() {
@@ -112,38 +64,16 @@ export class Goalkeeper {
     events.emit('save', { keeper: 'gk', reachPoint: this.reachPoint });
   }
 
-  /**
-   * Trajectory simulation to predict where a shot arrives at the keeper's line.
-   */
+  /** Where and when the ball will cross his line, reading the curl on it. */
   _predictArrival(ball) {
-    if (this.tier === 1) {
-      // Tier 1: straight line prediction
-      const tHit = (this.homeZ - ball.position.z) / Math.max(0.1, ball.vel.z);
-      const px = ball.position.x + ball.vel.x * tHit;
-      const py = ball.position.y + ball.vel.y * tHit - 0.5 * GRAVITY * tHit * tHit;
-      return { px, py };
-    }
+    const hit = fly(ball.position, ball.vel, ball.spin, this.z, { dt: 0.02 });
+    return hit ? { px: hit.x, py: Math.max(0.2, hit.y), t: hit.t } : { px: ball.position.x, py: 1, t: 9 };
+  }
 
-    // Tier 2 & 3: numerical integration reading curl and topspin
-    const simPos = ball.position.clone();
-    const simVel = ball.vel.clone();
-    const simSpin = ball.spinVector.clone();
-    const dtSim = 0.04;
-    let t = 0;
-
-    while (simPos.z < this.homeZ && t < 1.6) {
-      // Magnus acceleration
-      if (simSpin.lengthSq() > 0.001) {
-        const magnusAcc = new THREE.Vector3().crossVectors(simSpin, simVel).multiplyScalar(Config.PHYSICS.BALL_MAGNUS);
-        simVel.addScaledVector(magnusAcc, dtSim);
-        simSpin.multiplyScalar(Math.exp(-Config.PHYSICS.BALL_SPIN_DECAY * dtSim));
-      }
-      simVel.y -= GRAVITY * dtSim;
-      simPos.addScaledVector(simVel, dtSim);
-      t += dtSim;
-    }
-
-    return { px: simPos.x, py: Math.max(0.2, simPos.y) };
+  /** Can he get something on a ball at this point? Hands at full stretch, or simply being in the way. */
+  covers(b) {
+    const dx = b.x - this.reachPoint.x;
+    return Math.hypot(dx, b.y - this.reachPoint.y) < CATCH || (Math.abs(dx) < 0.45 && b.y < 1.95);
   }
 
   update(dt, ctx) {
@@ -152,11 +82,11 @@ export class Goalkeeper {
     const distToBall = Math.hypot(b.x - this.x, b.z - this.z);
 
     // Dynamic off-the-line positioning along the bisector to cut the angle
-    const offLineDist = THREE.MathUtils.clamp((18 - distToBall) * 0.22, 0, 3.5);
-    const targetZ = this.homeZ - offLineDist;
+    const offLineDist = THREE.MathUtils.clamp((19 - distToBall) * 0.15, 0, Config.KEEPER.OFF_LINE);
+    const targetZ = this.homeZ - (ctx.setPiece ? 0 : offLineDist);
 
     // Evaluate incoming shot
-    const incoming = ball.vel.z > 5 && b.z < this.homeZ - 0.4 && b.z > this.homeZ - 18;
+    const incoming = ball.vel.z > 3 && !ctx.possession && b.z < this.homeZ - 0.4 && b.z > this.homeZ - 18;
 
     if (this.fsmState === 'RECOVER') {
       this.recoverT -= dt;
@@ -174,14 +104,19 @@ export class Goalkeeper {
       }
     } else if (incoming) {
       if (!this.pendingShot) {
-        // Telegraph wind-up reaction delay (0.18s to 0.28s)
-        this.reactionTimer = 0.22;
+        this.reactionTimer = RNG.range(...Config.KEEPER.REACTION);
         this.pendingShot = true;
       }
       this.reactionTimer -= dt;
+      const { px, py, t } = this._predictArrival(ball);
 
-      if (this.reactionTimer <= 0) {
-        const { px, py } = this._predictArrival(ball);
+      if (py > 2.5 && t < 2) {
+        // Going over him: all he can do is backpedal and watch
+        this.z = Math.min(this.homeZ, this.z + 1.5 * dt);
+      } else if (t > DIVE_TIME * 0.8) {
+        // Time to move his feet first
+        this.x += THREE.MathUtils.clamp(THREE.MathUtils.clamp(px, -this.half, this.half) - this.x, -TRACK_SPEED * 0.55 * dt, TRACK_SPEED * 0.55 * dt);
+      } else if (this.reactionTimer <= 0) {
         this.setX = this.x;
         this.divePredX = THREE.MathUtils.clamp(px, this.setX - DIVE_REACH, this.setX + DIVE_REACH);
         this.divePredY = THREE.MathUtils.clamp(py, 0.25, 2.6);
@@ -194,7 +129,7 @@ export class Goalkeeper {
       this.pendingShot = false;
 
       // 1v1 Rush condition: loose ball or uncontrolled attacker within 6.5m
-      if (distToBall < 6.5 && b.z > this.goal.z - 12 && ctx.possession !== 'robot') {
+      if (distToBall < 6.5 && b.z > this.goal.z - 12 && !ctx.possession && !ctx.setPiece) {
         this.fsmState = 'RUSH';
         this.z += THREE.MathUtils.clamp(b.z - this.z, -RUSH_SPEED * dt, RUSH_SPEED * dt);
         this.x += THREE.MathUtils.clamp(b.x - this.x, -RUSH_SPEED * dt, RUSH_SPEED * dt);
@@ -208,25 +143,31 @@ export class Goalkeeper {
       }
     }
 
-    this.mesh.position.set(this.x, 0, this.z);
+    this.mesh.position.set(this.x, this.robot.defaultHeight, this.z);
     this.reachPoint.set(this.x, this.reachY, this.z);
-    this.applyPose(dt);
+    this.applyPose(dt, b);
   }
 
-  applyPose(dt) {
-    const diving = this.fsmState === 'DIVE' && this.diveT > 0;
-    const t = diving ? 1 - this.diveT / DIVE_TIME : 0;
-    const lean = diving ? this.diveDir * 0.95 * t : (this.pendingShot ? this.diveDir * 0.3 : 0);
-    const lift = diving ? -0.25 * t : 0;
-
-    this.body.rotation.z = THREE.MathUtils.lerp(this.body.rotation.z, lean, 0.3);
-    this.body.position.y = THREE.MathUtils.lerp(this.body.position.y, lift, 0.3);
-
-    const high = this.divePredY > 1.4;
-    const armUp = diving ? (high ? -2.2 : -0.4) * t : (this.fsmState === 'RUSH' ? -1.0 : 0);
-    this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, armUp, 0.25);
-    this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, armUp, 0.25);
-    this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, 0.35 + (diving ? this.diveDir * 0.5 : 0), 0.25);
-    this.armR.rotation.z = THREE.MathUtils.lerp(this.armR.rotation.z, -0.35 + (diving ? this.diveDir * 0.5 : 0), 0.25);
+  applyPose(dt, b) {
+    const diving = this.fsmState === 'DIVE' || (this.fsmState === 'RECOVER' && this.recoverT > RECOVER_TIME * 0.55);
+    const side = this.diveDir;              // +1 dives toward +x; he faces the other way, so that is his right
+    const high = this.divePredY > 1.3;
+    const r = this.robot;
+    r.look = { x: b.x, y: b.y, z: b.z };
+    if (diving) {
+      // Off the near leg, long, both hands at it
+      r.stance = {
+        tilt: side * (high ? 0.95 : 1.35), rigX: -side * 0.15, rigY: high ? 0.32 : -0.42, crouch: 0,
+        lsX: -2.9, rsX: -2.9, lsZ: 0.1, rsZ: -0.1, leX: -0.1, reX: -0.1,
+        [side > 0 ? 'ltX' : 'rtX']: -0.2, [side > 0 ? 'rtX' : 'ltX']: -0.8, [side > 0 ? 'rcX' : 'lcX']: 1.1,
+      };
+    } else {
+      // Set: knees bent, hands out; up a little when he comes off his line
+      const ready = this.pendingShot ? 0.75 : 0.42;
+      r.stance = { crouch: ready, lsX: -0.55, rsX: -0.55, lsZ: 0.5, rsZ: -0.5, leX: -0.5, reX: -0.5 };
+    }
+    const v = (this.x - this.lastX) / dt;
+    this.lastX = this.x;
+    r.update(dt, { speed: diving ? 0 : Math.min(3, Math.abs(v)), heading: Math.PI });
   }
 }

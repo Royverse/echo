@@ -70,6 +70,23 @@ export class Steering {
   }
 
   /**
+   * Speed and turn rate for walking to a point and stopping at it: brakes so as to arrive at a
+   * standstill, slows to turn, and turns on the spot when the point is behind.
+   * @param {{ max: number, stop?: number, flow?: boolean }} how  stop: how far short; flow: don't brake
+   */
+  static approach(pos, heading, to, { max, stop = 0, flow = false }) {
+    const dx = to.x - pos.x;
+    const dz = to.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    const left = Math.max(0, dist - stop);
+    const want = Math.atan2(dx, dz) - heading;
+    const delta = dist < 0.05 ? 0 : Math.atan2(Math.sin(want), Math.cos(want));
+    const facing = Math.max(0, Math.cos(delta));
+    const speed = (flow ? max : Math.min(max, Math.sqrt(2 * 7.5 * left))) * (Math.abs(delta) > 1.15 ? 0 : facing * facing);
+    return { speed, turn: THREE.MathUtils.clamp(delta * 6, -4.6, 4.6), left, delta };
+  }
+
+  /**
    * Apply repulsive avoidance force around obstacles (defenders).
    * @param {THREE.Vector3} pos 
    * @param {THREE.Vector3} desiredDir 

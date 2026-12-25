@@ -55,23 +55,27 @@ export const Config = {
   },
 
   DEFENDER: {
-    SPEED: 4.6,
+    SPEED: 3.7,
     PRESSURE_RANGE: 3.0,
-    TACKLE_RANGE: 1.4,
-    LUNGE_TIME: 0.32,
-    TACKLE_COOLDOWN: 1.1,
-    RECOVER_LOCKOUT: 0.9,
-    JOCKEY_DIST: 2.4,
+    TACKLE_RANGE: 1.35,
+    PATIENCE: 1.1,              // seconds he shadows the ball up close before he goes for it
+    LUNGE_TIME: 0.34,
+    TACKLE_COOLDOWN: 2.4,
+    RECOVER_LOCKOUT: 1.2,
+    JOCKEY_DIST: 3.1,
+    SET_PIECE: 5,               // how far he stands off a ball ECHO has put down
   },
 
   KEEPER: {
     TRACK_SPEED: 4.2,
     TRACK_BIAS: 0.8,
-    DIVE_REACH: 1.5,
-    DIVE_SPEED: 9.0,
-    CATCH: 0.9,
+    DIVE_REACH: 1.75,
+    DIVE_SPEED: 10.5,
+    CATCH: 0.78,
     DIVE_TIME: 0.55,
-    RUSH_SPEED: 5.5,
+    REACTION: [0.04, 0.24],      // seconds before he goes: sometimes he reads it, sometimes he's late
+    OFF_LINE: 1.9,              // how far he comes out to narrow the angle
+    RUSH_SPEED: 4.6,
     RECOVER_TIME: 0.6,
   },
 

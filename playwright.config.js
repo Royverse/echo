@@ -29,6 +29,10 @@ export default defineConfig({
 
     /* Collect trace when retrying the failed test. */
     trace: 'on-first-retry',
+
+    /* CHROMIUM_PATH points at an already installed Chromium, for machines where Playwright's own
+       download isn't available. */
+    launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
   },
 
   /* Configure projects for major browsers */

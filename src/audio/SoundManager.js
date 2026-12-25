@@ -1,6 +1,6 @@
 // Procedural sound via the Web Audio API. Everything is synthesized — 100% asset-free.
-// All voices route through a master bus with sidechain ducking, earcons,
-// layered impact synthesis, and procedural crowd atmosphere.
+// Match sounds go through a bus that dips under big moments and under ECHO's voice; the plan's own
+// notes don't, so they are always heard.
 
 export class SoundManager {
   constructor() {
@@ -8,8 +8,6 @@ export class SoundManager {
     this.master = null;
     this.duckNode = null;
     this.muted = false;
-    this.ambience = null;
-    this.crowd = null;
   }
 
   init() {
@@ -42,7 +40,7 @@ export class SoundManager {
   }
 
   duck(amountDb = -12, durationMs = 200) {
-    if (!this._ready() || !this.duckNode) return;
+    if (!this._ready()) return;
     const t = this.ctx.currentTime;
     const linearGain = Math.pow(10, amountDb / 20);
     this.duckNode.gain.cancelScheduledValues(t);
@@ -94,10 +92,10 @@ export class SoundManager {
     noise.stop(t + dur + 0.02);
   }
 
-  playStep() {
+  playStep(weight = 0.5) {
     if (!this._ready()) return;
-    this._tone('triangle', 130, 36, 0.1, 0.18);
-    this._noise(0.04, 1100, 0.05);
+    this._tone('triangle', 125 + Math.random() * 14, 38, 0.09, 0.05 + 0.1 * weight);
+    this._noise(0.035, 1000, 0.015 + 0.03 * weight);
   }
 
   playLand() {
@@ -130,36 +128,65 @@ export class SoundManager {
     this._noise(0.25, 1800, 0.03, 'highpass');
   }
 
-  playBlip() {
-    if (!this._ready()) return;
-    this._tone('square', 660, 880, 0.08, 0.05);
+  // ---- the plan, as a tune -------------------------------------------------------------------------
+  // A plan has one note per step. ECHO plays the whole phrase when he has understood, each step's own
+  // note as he starts it, and the phrase resolves when he finishes; so you can hear where he is.
+
+  _bell(semitones, when = 0, level = 0.1, dur = 0.34) {
+    const f = 392 * Math.pow(2, semitones / 12); // from G4
+    this._tone('sine', f, f, dur, level, when, this.master);
+    this._tone('sine', f * 2, f * 2, dur * 0.5, level * 0.22, when, this.master);
   }
 
-  /**
-   * Fast 60ms earcons representing distinct verb categories.
-   */
-  playEarcon(category = 'move') {
+  static SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+
+  playUnderstood(steps) {
     if (!this._ready()) return;
-    switch (category) {
-      case 'move':
-        this._tone('triangle', 320, 440, 0.06, 0.12);
-        break;
-      case 'kick':
-        this._tone('sine', 580, 820, 0.06, 0.16);
-        this._noise(0.02, 2400, 0.06, 'highpass');
-        break;
-      case 'trick':
-        this._tone('sine', 880, 1100, 0.04, 0.14);
-        this._tone('sine', 1100, 1400, 0.04, 0.14, 0.03);
-        break;
-      case 'order':
-        this._tone('triangle', 440, 660, 0.07, 0.15);
-        break;
-      case 'rejected':
-      default:
-        this._tone('sawtooth', 140, 90, 0.08, 0.1);
-        break;
-    }
+    const n = Math.min(steps, 8);
+    for (let i = 0; i < n; i++) this._bell(SoundManager.SCALE[i], i * 0.075, 0.075, 0.26);
+  }
+
+  playStepNote(i) {
+    if (!this._ready()) return;
+    this._bell(SoundManager.SCALE[Math.min(i, 7)], 0, 0.1);
+  }
+
+  playResolved() {
+    if (!this._ready()) return;
+    this._bell(12, 0, 0.09, 0.5);
+    this._bell(7, 0.05, 0.06, 0.55);
+    this._bell(4, 0.1, 0.05, 0.6);
+  }
+
+  /** Two notes that don't settle: ECHO needs an answer. */
+  playAsking() {
+    if (!this._ready()) return;
+    this._bell(5, 0, 0.09, 0.3);
+    this._bell(11, 0.16, 0.09, 0.45);
+  }
+
+  playSkipped() {
+    if (!this._ready()) return;
+    this._bell(-4, 0, 0.09, 0.32);
+  }
+
+  playTrouble() {
+    if (!this._ready()) return;
+    this._tone('sine', 150, 120, 0.09, 0.14);
+    this._tone('sine', 150, 120, 0.09, 0.14, 0.13);
+  }
+
+  playListening(on) {
+    if (!this._ready()) return;
+    this._bell(on ? 7 : 12, 0, 0.055, 0.16);
+    this._bell(on ? 12 : 7, 0.08, 0.055, 0.22);
+  }
+
+  /** Turn the pitch down while ECHO is speaking. */
+  hush(on) {
+    if (!this.ctx) return;
+    this.duckNode.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.duckNode.gain.setTargetAtTime(on ? 0.35 : 1, this.ctx.currentTime, 0.08);
   }
 
   /**
@@ -236,47 +263,5 @@ export class SoundManager {
     this._tone('sine', base * 5.4, base * 5.38, 0.18, 0.12);
     this._noise(0.04, 3800, 0.15, 'highpass');
     this.duck(-8, 250);
-  }
-
-  playError() {
-    if (!this._ready()) return;
-    this._tone('sawtooth', 130, 70, 0.25, 0.09);
-  }
-
-  startAmbience() {
-    if (!this._ready() || this.ambience) return;
-    const t = this.ctx.currentTime;
-    const bus = this.ctx.createGain();
-    bus.gain.setValueAtTime(0.0001, t);
-    bus.gain.exponentialRampToValueAtTime(0.05, t + 3);
-    bus.connect(this.master);
-
-    const voices = [55, 82.4, 110].map((freq, i) => {
-      const osc = this.ctx.createOscillator();
-      osc.type = i === 2 ? 'triangle' : 'sine';
-      osc.frequency.value = freq;
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
-      lfo.frequency.value = 0.05 + i * 0.03;
-      lfoGain.gain.value = freq * 0.01;
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
-      osc.connect(bus);
-      osc.start(t);
-      lfo.start(t);
-      return { osc, lfo };
-    });
-
-    this.ambience = { bus, voices };
-  }
-
-  stopAmbience() {
-    if (!this.ambience) return;
-    const t = this.ctx.currentTime;
-    this.ambience.bus.gain.cancelScheduledValues(t);
-    this.ambience.bus.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    const { voices } = this.ambience;
-    setTimeout(() => voices.forEach((v) => { v.osc.stop(); v.lfo.stop(); }), 1600);
-    this.ambience = null;
   }
 }

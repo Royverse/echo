@@ -102,12 +102,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   position: absolute; top: 34%; left: 50%; pointer-events: none;
   transform: translate(-50%, -50%) scale(0.85);
   font-family: var(--font-display); font-weight: 900; letter-spacing: 0.2em;
-  font-size: clamp(2.2rem, 8vw, 4rem); opacity: 0;
+  font-size: clamp(1.9rem, 7.5vw, 3.6rem); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: 0 2px 30px rgba(0, 0, 0, 0.6);
   transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 .flash.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.flash.goal { color: var(--good); text-shadow: 0 0 40px rgba(74, 222, 128, 0.6); }
-.flash.save { color: var(--plan); text-shadow: 0 0 32px rgba(255, 213, 74, 0.55); }
+.flash.goal { background: linear-gradient(180deg, #fff3d6, #ffc861); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 22px rgba(255, 200, 97, 0.35)); }
 
 /* -------------------------------------------------- ECHO's speech bubble */
 .bubble {
@@ -126,36 +125,82 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   content: ''; position: absolute; top: 100%; left: var(--tail); margin-left: -7px;
   border: 7px solid transparent; border-top-color: #f5f8fc;
 }
-#bubble-text:empty::before { content: '\200b'; }
 
 /* --------------------------------------------------------------- the dock */
 .dock {
   position: absolute; left: 50%; bottom: var(--dock-bottom); transform: translateX(-50%);
-  width: min(680px, calc(100vw - 2rem));
-  display: flex; flex-direction: column; align-items: stretch; gap: 0.55rem;
+  width: min(720px, calc(100vw - 2rem));
+  display: flex; flex-direction: column; align-items: stretch; gap: 0.6rem;
 }
 
-/* what ECHO understood, lit up as it plays */
-.plan, .preview {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem 0.4rem;
-  font-size: 0.78rem;
-  opacity: 0; transform: translateY(4px); transition: opacity 0.25s ease, transform 0.25s ease;
+/* The plan. One row of steps, one line above it, and the question when there is one. */
+.plan {
+  display: none; flex-direction: column; gap: 0.5rem; align-items: center;
+  animation: rise 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.plan.show, .preview.show { opacity: 1; transform: none; }
-.plan .said { width: 100%; text-align: center; color: var(--text); font-size: 0.86rem; margin-bottom: 0.1rem; opacity: 0.9; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
-.then { color: var(--muted); opacity: 0.7; }
+.plan.show { display: flex; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.plan-state { display: flex; gap: 0.6rem; align-items: baseline; justify-content: center; max-width: 100%; font-size: 0.84rem; color: var(--muted); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); text-align: center; }
+.plan-state b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.plan-state span:empty { display: none; }
+
+.steps {
+  list-style: none; display: flex; align-items: center; justify-content: safe center; max-width: 100%;
+  overflow-x: auto; scrollbar-width: none; padding: 3px 1px;
+}
+.steps::-webkit-scrollbar { display: none; }
 .step {
-  padding: 0.22rem 0.6rem; border-radius: 999px; white-space: nowrap;
-  border: 1px solid rgba(255, 213, 74, 0.35); color: var(--plan); background: rgba(20, 16, 4, 0.55);
-  transition: all 0.25s ease;
+  --fill: 0;
+  flex: none; position: relative; display: flex; align-items: center; gap: 0.42rem;
+  padding: 0.34rem 0.8rem 0.34rem 0.4rem; border-radius: 999px; white-space: nowrap;
+  font-size: 0.86rem; line-height: 1.2; color: #dfe5ee;
+  background: rgba(14, 19, 31, 0.82); border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background-color 0.35s, border-color 0.35s, color 0.35s, opacity 0.35s, box-shadow 0.35s;
 }
-.plan .step.pending { opacity: 0.6; }
-.plan .step.active { background: var(--plan); color: #1a1405; border-color: var(--plan); box-shadow: 0 0 18px rgba(255, 213, 74, 0.45); }
-.plan .step.done { opacity: 0.45; border-color: var(--line); color: var(--muted); background: rgba(9, 13, 22, 0.5); }
-.plan .step.done::before { content: '✓ '; }
+.step + .step { margin-left: 18px; }
+.step + .step::before { /* the join: amber once ECHO has come across it */
+  content: ''; position: absolute; right: calc(100% + 1px); top: 50%; width: 18px; height: 2px; margin-top: -1px;
+  background: linear-gradient(90deg, #ffc861, #ffdf94) no-repeat left / 0% 100%, rgba(255, 255, 255, 0.16);
+  transition: background-size 0.4s cubic-bezier(0.3, 0, 0.2, 1);
+}
+.step.running::before, .step.done::before, .step.skipped::before { background-size: 100% 100%, auto; }
+.step .num {
+  width: 1.32rem; height: 1.32rem; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-size: 0.72rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: #aab4c5; background: rgba(255, 255, 255, 0.09); transition: background 0.3s, color 0.3s;
+}
+.step .num svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.step.running {
+  color: #1d1503; font-weight: 500; border-color: #ffd984;
+  background:
+    linear-gradient(90deg, #ffe3a0, #ffc861) no-repeat left / calc(var(--fill) * 100%) 100%,
+    #e6bd68;
+  box-shadow: 0 6px 22px rgba(255, 200, 97, 0.26);
+}
+.step.running .num { background: rgba(40, 28, 2, 0.16); color: #1d1503; }
+.step.trouble.running { background: linear-gradient(90deg, #ffd9c4, #ffb693); border-color: #ffd0b6; }
+.step.done { color: #aab4c5; }
+.step.done .num { background: rgba(255, 213, 74, 0.2); color: var(--plan); animation: settle 0.36s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.step.skipped { color: #8c97a9; }
+.step.skipped .label { text-decoration: line-through; text-decoration-thickness: 1px; }
+.step.draft, .step.odd { padding: 0.34rem 0.8rem; background: rgba(38, 30, 8, 0.72); border-color: rgba(255, 213, 74, 0.34); color: #ffe19a; }
+.step.odd { background: rgba(14, 19, 31, 0.8); border: 1px dashed rgba(255, 255, 255, 0.34); color: var(--muted); }
+@keyframes settle { from { transform: scale(0.6); } }
+.plan[data-mode='paused'] .step.running, .plan[data-mode='asking'] .step.running { background: #c9a45a; box-shadow: none; }
 
-.preview { order: 3; justify-content: flex-start; padding: 0 0.6rem; min-height: 1.6rem; }
-.preview .lead { color: var(--muted); margin-right: 0.15rem; }
+.ask { display: none; gap: 0.45rem; }
+.plan[data-mode='asking'] .ask { display: flex; }
+.plan[data-mode='asking'] .plan-state b { font-size: 0.95rem; }
+.ask button {
+  min-height: 40px; padding: 0 1.05rem; border-radius: 999px; cursor: pointer; font-size: 0.88rem;
+  background: rgba(14, 19, 31, 0.9); border: 1px solid rgba(255, 255, 255, 0.2); color: var(--text); transition: background 0.15s, border-color 0.15s;
+}
+.ask button:hover { border-color: rgba(255, 255, 255, 0.42); }
+.ask button.first { background: linear-gradient(180deg, #ffe3a0, #ffc861); border-color: #ffd984; color: #1d1503; font-weight: 500; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#cut { position: fixed; inset: 0; z-index: 5; background: #070b14; opacity: 0; pointer-events: none; }
+.unsaid { visibility: hidden; }
 
 .suggestions { display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap; transition: opacity 0.2s; }
 .suggest {
@@ -164,7 +209,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   transition: color 0.15s, border-color 0.15s;
 }
 .suggest:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.25); }
-.dock:has(.plan.show) .suggestions, .dock:has(.preview.show) .suggestions { opacity: 0; pointer-events: none; }
+.dock:has(.plan.show) .suggestions { display: none; }
 
 .composer {
   display: flex; align-items: center; gap: 0.35rem;
@@ -241,6 +286,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .block h3 { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.55rem; }
 .note { font-size: 0.8rem; color: var(--muted); margin: -0.2rem 0 0.55rem; line-height: 1.45; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips.long .chip { border-radius: 14px; text-align: left; line-height: 1.35; width: 100%; padding: 0.55rem 0.8rem; }
 .chip {
   background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); color: var(--text);
   padding: 0.4rem 0.75rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer; transition: all 0.15s ease;
@@ -285,7 +331,13 @@ kbd {
   .suggest { white-space: nowrap; }
   .composer input { font-size: 16px; } /* no zoom-on-focus on iOS */
   .demo-tag { display: none; }
-  .plan .said { font-size: 0.8rem; }
+  .step { font-size: 0.84rem; }
+  .step.done .label { display: none; }  /* what's done shrinks to its tick, to leave room for what's next */
+  .step.done { padding-right: 0.4rem; }
+  .step + .step { margin-left: 13px; }
+  .step + .step::before { width: 13px; }
+  .bubble { font-size: 0.9rem; max-width: min(290px, calc(100vw - 24px)); }
+  .steps { justify-content: safe center; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); padding-inline: 14px; }
 
   .drawer {
     top: auto; left: 0; bottom: 0; width: 100%; max-width: none; height: 56%;

@@ -10,11 +10,11 @@ const _desiredDir = new THREE.Vector3();
 const _avoidDir = new THREE.Vector3();
 
 export const ORDER_DEFS = {
-  carry: { label: 'CARRY', icon: '⚡', color: 0x00e5ff },
-  hold: { label: 'HOLD', icon: '🛡️', color: 0x00e676 },
-  press: { label: 'PRESS', icon: '🎯', color: 0xff9100 },
-  screen: { label: 'SCREEN', icon: '🧱', color: 0x7c4dff },
-  support: { label: 'SUPPORT', icon: '🤝', color: 0x29b6f6 },
+  carry: { label: 'carry it at goal', color: 0x5fe3f5 },
+  hold: { label: 'hold it up', color: 0x4ade80 },
+  press: { label: 'press', color: 0xffa04a },
+  screen: { label: 'screen our goal', color: 0x9d8cff },
+  support: { label: 'show for it', color: 0x6cb8ff },
 };
 
 export class OrderManager {
@@ -42,8 +42,7 @@ export class OrderManager {
     this.currentOrder = {
       type,
       target,
-      label: `${def.label} ${target === 'goal' ? '→ GOAL' : target ? target.toUpperCase() : ''}`.trim(),
-      icon: def.icon,
+      label: type === 'carry' && (target === 'left' || target === 'right') ? `carry it down the ${target}` : def.label,
       color: def.color,
     };
 
@@ -105,8 +104,8 @@ export class OrderManager {
     // Target goal zone
     const gz = ctx.goal.z;
     let targetX = 0;
-    if (this.currentOrder.target === 'left') targetX = -ctx.goal.w * 0.4;
-    else if (this.currentOrder.target === 'right') targetX = ctx.goal.w * 0.4;
+    if (this.currentOrder.target === 'left') targetX = ctx.goal.w * 0.4; // +x is the player's left
+    else if (this.currentOrder.target === 'right') targetX = -ctx.goal.w * 0.4;
 
     _targetPos.set(targetX, 0, gz - 2.0);
 
@@ -156,7 +155,7 @@ export class OrderManager {
     if (hasBall) {
       // Re-acquired ball! Transition to carry
       this.currentOrder.type = 'carry';
-      this.currentOrder.label = 'CARRY → GOAL';
+      this.currentOrder.label = ORDER_DEFS.carry.label;
       this.currentOrder.color = ORDER_DEFS.carry.color;
       events.emit('order_set', this.currentOrder);
       return;

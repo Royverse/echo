@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
 
-    <meta name="description" content="ECHO is a small robot footballer you direct in plain English, by voice or by typing. It shows the plan it understood, then plays it." />
+    <meta name="description" content="ECHO is a small robot footballer you direct in plain English, by voice or by typing. Give it several things to do in one sentence: it shows the plan it understood, then does each step in turn." />
     <meta property="og:title" content="ECHO · A robot footballer you direct in plain English" />
     <meta property="og:description" content="Say or type a plan, see what ECHO understood, then watch it play." />
     <meta property="og:type" content="website" />
@@ -239,6 +239,7 @@
     </script>
 
     <div id="scene"></div>
+    <div id="cut" aria-hidden="true"></div>
 
     <main id="hud">
       <header class="topbar">
@@ -256,7 +257,7 @@
           <button id="btn-voice" class="icon-pill" title="ECHO speaks its replies" aria-label="Spoken replies" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
           </button>
-          <button id="btn-sound" class="icon-pill on" title="Sound effects (M)" aria-label="Sound effects" aria-pressed="true">
+          <button id="btn-sound" class="icon-pill on" title="Sound and vibration (M)" aria-label="Sound and vibration" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
           </button>
           <button id="btn-help" class="text-pill" title="Everything ECHO understands (?)" aria-label="Show commands" aria-expanded="false">Commands</button>
@@ -268,17 +269,20 @@
         <span id="action-label" class="action">Idle</span>
       </div>
       <div id="order-chip" class="order-chip hidden"><span id="order-label"></span></div>
-      <div id="flash" class="flash" aria-live="assertive"></div>
-      <div id="juggle-counter" class="juggle-counter"><b id="jc-value">0</b><span>keepie-uppies</span></div>
+      <div id="flash" class="flash" aria-hidden="true"></div>
+      <div id="juggle-counter" class="juggle-counter" aria-hidden="true"><b id="jc-value">0</b><span>keepie-uppies</span></div>
 
-      <!-- ECHO's speech bubble: follows its head on screen -->
-      <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="bubble-text"></span></div>
+      <!-- ECHO's speech bubble: follows its head on screen. Types itself out, so it isn't announced;
+           the plan's own line below is. -->
+      <div id="bubble" class="bubble" aria-hidden="true"><span id="bubble-text"></span></div>
+      <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
 
-      <section class="dock">
-        <div id="plan" class="plan"></div>
+      <section id="dock" class="dock" aria-label="Talk to ECHO">
+        <!-- the plan: built by src/ui/PlanView.js -->
+        <div id="plan" class="plan" role="group" aria-label="ECHO's plan"></div>
         <div id="suggestions" class="suggestions" aria-label="Things to try"></div>
         <form id="composer" class="composer" autocomplete="off">
-          <button type="button" id="mic" class="mic" aria-label="Talk to ECHO" title="Talk to ECHO (hold Space)">
+          <button type="button" id="mic" class="mic" aria-label="Talk to ECHO" aria-pressed="false" title="Talk to ECHO (hold Space)">
             <span class="level"></span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M18.5 11a6.5 6.5 0 0 1-13 0M12 17.5V21"/></svg>
           </button>
@@ -290,7 +294,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
           </button>
         </form>
-        <div id="preview" class="preview" aria-live="polite"></div>
       </section>
 
       <aside id="help-drawer" class="drawer" aria-label="Commands">
@@ -302,87 +305,121 @@
         </div>
 
         <div class="drawer-scroll">
-          <p class="lede">Say it or type it, in your own words. Join moves with "then" and ECHO does them in order. Anything it doesn't recognise goes to a language model, which answers in character.</p>
+          <p class="lede">Tell ECHO a few things in a row and he does them in order. Say it or type it, in your own words. If a sentence is new to him he asks a language model, and if a part still makes no sense he tells you which.</p>
 
           <div class="block">
-            <h3>Shooting</h3>
+            <h3>One thing after another</h3>
+            <div class="chips long">
+              <button class="chip">Walk to the ball, dribble it to the box, then chip it over the keeper</button>
+              <button class="chip">Pass to Nova, run into the box, then shoot low</button>
+              <button class="chip">Walk to the red cone, jump over it, then wave to Nova</button>
+              <button class="chip">Dribble through the cones, then curl it into the top corner</button>
+              <button class="chip">Put the ball on the spot, step back three steps, then blast it top left</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>While he is at it</h3>
+            <p class="note">A new sentence replaces the plan. Start with "then" to add to it. Say "make it bottom left" to change a shot he hasn't taken yet.</p>
             <div class="chips">
-              <button class="chip" data-cmd="shoot">Shoot</button>
-              <button class="chip" data-cmd="shoot top left corner">Top left</button>
-              <button class="chip" data-cmd="shoot top right corner">Top right</button>
-              <button class="chip" data-cmd="curl it into the top corner">Curl it top corner</button>
-              <button class="chip" data-cmd="chip the keeper">Chip the keeper</button>
-              <button class="chip" data-cmd="blast it low">Blast it low</button>
-              <button class="chip" data-cmd="knuckleball">Knuckleball</button>
+              <button class="chip">Then shoot</button>
+              <button class="chip">Make it bottom left</button>
+              <button class="chip">Chip it instead</button>
+              <button class="chip">Wait</button>
+              <button class="chip">Carry on</button>
+              <button class="chip">Skip it</button>
+              <button class="chip">Do it again</button>
+              <button class="chip stop">Stop</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>Things and places</h3>
+            <p class="note">Walk, run or dribble to them, go round or past them, face them, wave to them.</p>
+            <div class="chips">
+              <button class="chip" data-cmd="walk to the ball">The ball</button>
+              <button class="chip" data-cmd="walk to Nova">Nova</button>
+              <button class="chip" data-cmd="walk to the keeper">The keeper</button>
+              <button class="chip" data-cmd="walk to the red cone">Red cone</button>
+              <button class="chip" data-cmd="walk to the yellow cone">Yellow cone</button>
+              <button class="chip" data-cmd="walk to the blue cone">Blue cone</button>
+              <button class="chip" data-cmd="run into the box">The box</button>
+              <button class="chip" data-cmd="walk to the penalty spot">Penalty spot</button>
+              <button class="chip" data-cmd="run to the halfway line">Halfway line</button>
+              <button class="chip" data-cmd="run to the left wing">Left wing</button>
+              <button class="chip" data-cmd="run to the far post">Far post</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <h3>With the ball</h3>
+            <div class="chips">
+              <button class="chip">Dribble to the box</button>
+              <button class="chip">Pass to Nova</button>
+              <button class="chip">Cross it</button>
+              <button class="chip">Put it on the penalty spot</button>
+              <button class="chip">Shoot top left</button>
+              <button class="chip">Curl it top right</button>
+              <button class="chip">Chip the keeper</button>
+              <button class="chip">Blast it low</button>
+              <button class="chip">Kick it at the red cone</button>
+              <button class="chip">Juggle five times</button>
+              <button class="chip">Shield it</button>
+              <button class="chip">Bicycle kick</button>
             </div>
           </div>
 
           <div class="block">
             <h3>Beating a defender</h3>
             <div class="chips">
-              <button class="chip" data-cmd="feint left">Feint left</button>
-              <button class="chip" data-cmd="feint right">Feint right</button>
-              <button class="chip" data-cmd="rainbow flick">Rainbow flick</button>
-              <button class="chip" data-cmd="nutmeg">Nutmeg</button>
-              <button class="chip" data-cmd="one two">One-two</button>
-              <button class="chip" data-cmd="knock it past him">Knock it past</button>
-              <button class="chip" data-cmd="bicycle kick">Bicycle kick</button>
+              <button class="chip">Feint left</button>
+              <button class="chip">Take him on</button>
+              <button class="chip">Rainbow flick</button>
+              <button class="chip">Nutmeg</button>
+              <button class="chip">One-two</button>
+              <button class="chip">Knock it past him</button>
             </div>
           </div>
 
           <div class="block">
-            <h3>On the ball</h3>
+            <h3>Without it</h3>
             <div class="chips">
-              <button class="chip" data-cmd="dribble forward">Dribble</button>
-              <button class="chip" data-cmd="juggle">Juggle</button>
-              <button class="chip" data-cmd="shield">Shield</button>
-              <button class="chip" data-cmd="trap it">Trap</button>
-              <button class="chip" data-cmd="pass to Nova">Pass to Nova</button>
-              <button class="chip" data-cmd="cross it">Cross</button>
+              <button class="chip">Get the ball</button>
+              <button class="chip">Turn around</button>
+              <button class="chip">Jump over the blue cone</button>
+              <button class="chip">Kick over the yellow cone</button>
+              <button class="chip">Wait for Nova</button>
+              <button class="chip">Look at the keeper</button>
+              <button class="chip">Wave</button>
+              <button class="chip">Dance</button>
+              <button class="chip">Go home</button>
             </div>
           </div>
 
           <div class="block">
-            <h3>Moving</h3>
+            <h3>Until you say otherwise</h3>
+            <p class="note">On their own, these keep going until you give another order.</p>
             <div class="chips">
-              <button class="chip" data-cmd="walk forward">Walk</button>
-              <button class="chip" data-cmd="run forward">Run</button>
-              <button class="chip" data-cmd="walk back 3 steps">Back 3 steps</button>
-              <button class="chip" data-cmd="turn left">Turn left</button>
-              <button class="chip" data-cmd="turn right">Turn right</button>
-              <button class="chip" data-cmd="turn around">Turn around</button>
-              <button class="chip" data-cmd="jump">Jump</button>
-              <button class="chip" data-cmd="wave">Wave</button>
-              <button class="chip" data-cmd="dance">Dance</button>
-              <button class="chip" data-cmd="go home">Back to the middle</button>
-              <button class="chip stop" data-cmd="stop">Stop</button>
+              <button class="chip">Carry it</button>
+              <button class="chip">Hold up the ball</button>
+              <button class="chip">Press</button>
+              <button class="chip">Screen the goal</button>
+              <button class="chip">Support</button>
             </div>
           </div>
 
           <div class="block">
-            <h3>Standing orders</h3>
-            <p class="note">These keep running until you change them.</p>
-            <div class="chips">
-              <button class="chip" data-cmd="carry">Carry</button>
-              <button class="chip" data-cmd="hold up the ball">Hold it up</button>
-              <button class="chip" data-cmd="press and win it">Press</button>
-              <button class="chip" data-cmd="screen the goal">Screen</button>
-              <button class="chip" data-cmd="support">Support</button>
-            </div>
-          </div>
-
-          <div class="block">
-            <h3>Plays you name</h3>
-            <p class="note">After a plan of two or more moves, say "call that blitz". Then "blitz" runs it again.</p>
+            <h3>Plans you name</h3>
+            <p class="note">After a plan of two or more steps, say "call that blitz". Then "blitz" does it again.</p>
           </div>
 
           <div class="block keys-block">
             <h3>Keyboard</h3>
             <div class="keys">
-              <span><kbd>W A S D</kbd> move and steer</span>
+              <span><kbd>W A S D</kbd> drive (pauses the plan)</span>
               <span><kbd>Shift</kbd> sprint</span>
               <span><kbd>Space</kbd> hold to talk, tap to jump</span>
-              <span><kbd>E</kbd> kick</span>
+              <span><kbd>E</kbd> shoot</span>
               <span><kbd>Q</kbd> feint</span>
               <span><kbd>Z</kbd> flick</span>
               <span><kbd>X</kbd> one-two</span>

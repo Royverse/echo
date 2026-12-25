@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Drive a procedurally-animated neon robot through a 3D sandbox using your voice.",
+  "description": "A robot footballer you direct in plain English: say several things in a row and it does them in order.",
   "homepage": "https://github.com/Royverse/echo",
   "repository": {
     "type": "git",
@@ -14,7 +14,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "playwright test --workers=1"
+    "test": "npm run test:unit && playwright test --workers=1",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "sync": "node scripts/sync-functions.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",

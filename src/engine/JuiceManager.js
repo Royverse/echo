@@ -7,13 +7,14 @@ import { Config } from '../core/Config.js';
 import { events } from '../core/EventBus.js';
 
 export class JuiceManager {
-  constructor(scene, camera) {
+  /** @param {boolean} still  reduced motion: no shake, zoom or slow motion */
+  constructor(scene, camera, still = false) {
+    this.still = still;
     this.scene = scene;
     this.camera = camera;
 
     this.trauma = 0;
     this.fovPunch = 0;
-    this.baseFov = camera.fov;
 
     this._shakeOffset = new THREE.Vector3();
     this._time = 0;
@@ -75,34 +76,36 @@ export class JuiceManager {
 
   bindEvents() {
     events.on('shot', (e) => {
+      if (this.still) return;
       if (e.power === 'blast') {
-        this.addTrauma(0.55);
+        this.addTrauma(0.4);
         this.fovPunch = Config.JUICE.FOV_PUNCH_BLAST;
         Time.hitStop(Config.JUICE.HIT_STOP_BLAST);
         Time.slowMo(Config.JUICE.SLOW_MO_BLAST, Config.JUICE.SLOW_MO_BLAST_MS);
       } else {
-        this.addTrauma(0.25);
+        this.addTrauma(0.14);
         Time.hitStop(Config.JUICE.HIT_STOP_DRIVE);
       }
     });
 
     events.on('save', () => {
-      this.addTrauma(0.4);
-      Time.hitStop(Config.JUICE.HIT_STOP_SAVE);
+      this.addTrauma(0.3);
+      if (!this.still) Time.hitStop(Config.JUICE.HIT_STOP_SAVE);
     });
 
     events.on('woodwork', () => {
-      this.addTrauma(0.6);
-      Time.hitStop(Config.JUICE.HIT_STOP_WOODWORK);
+      this.addTrauma(0.45);
+      if (!this.still) Time.hitStop(Config.JUICE.HIT_STOP_WOODWORK);
     });
 
-    events.on('goal', (e) => {
-      this.addTrauma(0.75);
+    events.on('goal', () => {
+      this.addTrauma(0.5);
       this.triggerGoalBurst(new THREE.Vector3(0, 1.5, Config.GOAL.Z));
     });
   }
 
   addTrauma(amount) {
+    if (this.still) return;
     this.trauma = Math.min(1.0, this.trauma + amount);
   }
 
@@ -130,7 +133,8 @@ export class JuiceManager {
     this.burstGeo.attributes.position.needsUpdate = true;
   }
 
-  update(dt, ball) {
+  /** @param {boolean} struck  the ball is loose or in flight: only then does it leave a trail */
+  update(dt, ball, struck) {
     this._time += dt;
 
     // --- Trauma Shake Update ---
@@ -152,7 +156,7 @@ export class JuiceManager {
     // --- FOV Punch Decay ---
     if (this.fovPunch > 0) {
       this.fovPunch = Math.max(0, this.fovPunch - dt * 15.0);
-      this.camera.fov = this.baseFov + this.fovPunch;
+      this.camera.fov += this.fovPunch * dt * 6;
       this.camera.updateProjectionMatrix();
     }
 
@@ -191,7 +195,8 @@ export class JuiceManager {
 
       this.trailGeo.attributes.position.needsUpdate = true;
       this.trailGeo.attributes.color.needsUpdate = true;
-      this.trailMat.opacity = Math.min(0.85, ball.horizontalSpeed / 8.0);
+      const want = struck ? Math.min(0.85, Math.max(0, ball.horizontalSpeed - 5) / 8) : 0;
+      this.trailMat.opacity += (want - this.trailMat.opacity) * (1 - Math.exp(-(want ? 20 : 8) * dt));
     }
 
     // --- Goal Burst Particles Update ---
