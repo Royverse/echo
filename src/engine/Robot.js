@@ -209,6 +209,10 @@ export class Robot {
     this.glow = lit;
     this.tipMat = new THREE.MeshStandardMaterial({ color: tip, emissive: tip, emissiveIntensity: 1.8, roughness: 0.3 });
 
+    const visor = new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.12, metalness: 0.3 });
+    this.mats = [shell, pale, dark, lit, this.tipMat, visor];
+    this.seen = 1;
+
     const box = (w, h, d, r, mat, parent, x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
       m.position.set(x, y, z);
@@ -236,8 +240,8 @@ export class Robot {
     this.torso.add(core);
     box(0.07, 0.5, 0.03, 0.015, lit, this.torso, 0, 0.46, -0.275); // the light down its back
     if (light) {
-      const l = new THREE.PointLight(glow, 1.8, 4, 2);
-      l.position.set(0, 0.54, 0.6);
+      const l = new THREE.PointLight(glow, 1.1, 4.5, 2); // spills onto the turf and the ball, not back onto his chest
+      l.position.set(0, 0.1, 1.15);
       this.torso.add(l);
     }
 
@@ -246,7 +250,7 @@ export class Robot {
     this.torso.add(neck);
     this.head = group(this.torso, 0, 0.96, 0);
     box(0.62, 0.48, 0.54, 0.15, shell, this.head, 0, 0.24, 0);
-    box(0.5, 0.26, 0.08, 0.04, new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.12, metalness: 0.3 }), this.head, 0, 0.25, 0.25);
+    box(0.5, 0.26, 0.08, 0.04, visor, this.head, 0, 0.25, 0.25);
     this.eyeL = box(0.1, 0.1, 0.03, 0.014, lit, this.head, 0.12, 0.25, 0.285);
     this.eyeR = box(0.1, 0.1, 0.03, 0.014, lit, this.head, -0.12, 0.25, 0.285);
     for (const e of [this.eyeL, this.eyeR]) e.castShadow = false;
@@ -294,6 +298,22 @@ export class Robot {
   relax() {
     this.clip = null;
     this.pose = 'none';
+  }
+
+  /** Fade toward an opacity: somebody standing between the player and ECHO is seen through. */
+  fade(to, dt) {
+    if (Math.abs(to - this.seen) < 0.005 && this.seen === this.shownAt) return;
+    this.seen += (to - this.seen) * (1 - Math.exp(-9 * dt));
+    if (Math.abs(to - this.seen) < 0.005) this.seen = to;
+    this.shownAt = this.seen;
+    this.seeThrough(this.seen < 1);
+    for (const m of this.mats) m.opacity = this.seen;
+  }
+
+  /** Solid and see-through are different shaders, so this is only switched when it has to be. */
+  seeThrough(on) {
+    if (this.mats[0].transparent === on) return;
+    for (const m of this.mats) { m.transparent = on; m.needsUpdate = true; }
   }
 
   gesturing(name) { this.gesture = { name, t: 0 }; }
@@ -426,9 +446,9 @@ export class Robot {
     t.vz += (-190 * t.z - 7 * t.vz + turnRate * 9 + this.squashV * 4) * dt;
     t.x += t.vx * dt; t.z += t.vz * dt;
     this.antenna.rotation.set(clamp(t.x, -0.8, 0.8), 0, clamp(t.z, -0.8, 0.8) - 0.12);
-    const talk = this.mood === 'listen' ? 0.35 + this.level * 1.6 : 0;
+    const talk = this.mood === 'listen' ? 0.3 + this.level : 0;
     this.tip.scale.setScalar(lerp(this.tip.scale.x, 1 + talk, 1 - Math.exp(-14 * dt)));
-    this.tipMat.emissiveIntensity = 1.8 + talk * 2;
+    this.tipMat.emissiveIntensity = 1.8 + talk;
 
     // Eyes
     this.blink -= dt;

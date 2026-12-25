@@ -105,6 +105,8 @@ export function handOver(s) {
     case 'dribble': return s.to ? `Now ${s.how || 'to'} ${nameOf(s.to)}.` : 'Now forward with it.';
     case 'collect': return 'Now the ball.';
     case 'pass': return s.to && s.to !== 'nova' ? `Now to ${nameOf(s.to)}.` : 'Nova, yours.';
+    case 'wave': return s.to === 'nova' ? 'Hello, Nova.' : s.to === 'keeper' ? 'Hello, keeper.' : 'Hello!';
+    case 'dance': return 'Now, a little dance.';
     case 'kick': return s.loft === 'chip' ? 'Now the chip.' : s.target ? `Now the shot, ${CORNER[s.target]}.` : 'Now the shot.';
     default: return `Now ${labelOf(s)}.`;
   }

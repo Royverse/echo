@@ -265,6 +265,11 @@ export class GameEngine {
     this.scene.add(this.teammate.mesh);
 
     this.snapCamera();
+    // Build the see-through shaders while the loading screen is up, not the first time somebody is in the way
+    const others = [this.keeper, this.defender, this.defender2, this.teammate].map((w) => w.robot);
+    others.forEach((r) => r.seeThrough(true));
+    this.renderer.compile(this.scene, this.camera);
+    others.forEach((r) => r.seeThrough(false));
   }
 
   // ---------------------------------------------------------------------------------------- the plan ---
@@ -457,6 +462,7 @@ export class GameEngine {
     this.stadium.update(this.elapsed);
     this.updateRing(rawDt);
     this.updateCamera(rawDt);
+    this.clearView(rawDt);
     this.juice.update(rawDt, this.ball, !this.possession);
     this.reportTelemetry();
     if (this.cameraMode === 'orbit') {
@@ -876,6 +882,22 @@ export class GameEngine {
     const fov = this.baseFov + clamp(v / RUN_SPEED, 0, 1) * 6;
     this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-3 * dt));
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Whoever stands between the camera and ECHO is faded, so the player never loses sight of him. */
+  clearView(dt) {
+    const c = this.camera.position;
+    const p = this.robot.mesh.position;
+    const dx = p.x - c.x;
+    const dz = p.z - c.z;
+    const d = Math.max(0.1, Math.hypot(dx, dz));
+    for (const { robot } of [this.defender, this.defender2, this.teammate, this.keeper]) {
+      const q = robot.mesh.position;
+      const along = ((q.x - c.x) * dx + (q.z - c.z) * dz) / d;
+      const off = Math.abs((q.x - c.x) * dz - (q.z - c.z) * dx) / d;
+      const inWay = along > -0.5 && along < d - 0.4 && off < 0.55 + 0.35 * (along / d);
+      robot.fade(inWay ? 0.22 : 1, dt);
+    }
   }
 
   snapCamera() {
