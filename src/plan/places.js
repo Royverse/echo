@@ -109,8 +109,9 @@ export const angleOf = (dir) => ANGLE[dir] || 0;
 /**
  * Where a plan will take ECHO, worked out before it moves: one leg per step that goes somewhere.
  * Used to draw the path on the pitch, and to launch the previewed shot from where it will be taken.
+ * `underWay`: the points still to come on the first step, when it is part-way round something.
  */
-export function forecast(steps, world, heading = 0) {
+export function forecast(steps, world, heading = 0, underWay = null) {
   let me = { ...world.me };
   let ball = { ...world.ball };
   let mine = world.hasBall;
@@ -146,7 +147,7 @@ export function forecast(steps, world, heading = 0) {
       case 'go': case 'dribble': case 'put': case 'topple': {
         if (s.type === 'dribble' || s.type === 'put') fetch(i);
         if (s.to && t) {
-          const pts = s.how === 'round' ? around(t, me) : s.how === 'past' ? beyond(t, me) : s.how === 'through' && s.to === 'cones' ? weave(now) : [short(s.type === 'topple' ? { ...t, gap: 0.6 } : t)];
+          const pts = i === 0 && s.how && underWay ? underWay : s.how === 'round' ? around(t, me) : s.how === 'past' ? beyond(t, me) : s.how === 'through' && s.to === 'cones' ? weave(now) : [short(s.type === 'topple' ? { ...t, gap: 0.6 } : t)];
           go(i, pts, s.type);
           if (s.to === 'ball') mine = true;
         } else if (s.type === 'dribble') go(i, [ahead(s, 4)], 'dribble');

@@ -69,7 +69,8 @@ const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -
 function sayOf(s) {
   const label = labelOf(s);
   switch (s.type) {
-    case 'kick': return label.replace(/^(chip|curl|blast) (?=over|top|bottom|low|near|far|under|left|right)/, '$1 it ').replace(/^(chip|curl|blast)$/, '$1 it').replace(/^knuckleball/, 'hit a knuckleball');
+    case 'kick': return label.replace(/^(chip|curl|blast) (?=over|top|bottom|low|near|far|under|left|right)/, '$1 it ').replace(/^(chip|curl|blast)$/, '$1 it').replace(/^knuckleball/, 'hit a knuckleball')
+      .replace(/ top corner$/, ' into the top corner').replace(/ (near|far) post$/, ' at the $1 post');
     case 'flick': return 'try a rainbow flick';
     case 'onetwo': return 'play a one-two with Nova';
     case 'bicycle': return 'try an overhead kick';

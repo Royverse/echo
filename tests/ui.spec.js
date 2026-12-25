@@ -77,7 +77,8 @@ test.describe('ECHO on screen', () => {
     await boot(page);
     await say(page, 'walk to the ball, flabbergast the keeper, then shoot');
     await expect(page.locator('#bubble-text')).toContainText('I don\'t know "flabbergast the keeper", so I\'ll leave that out.');
-    await expect(page.locator('#plan .step .label')).toHaveText(['walk to the ball', 'shoot']);
+    await expect(page.locator('#plan .step .label')).toHaveText(['walk to the ball', 'flabbergast the keeper?', 'shoot']);
+    await expect(page.locator('#plan .step').nth(1)).toHaveClass(/odd/);
     await say(page, 'do something clever with it');
     await expect(page.locator('#bubble-text')).toContainText('Try "');
   });

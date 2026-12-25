@@ -478,7 +478,7 @@ export class GameEngine {
       this._overlayIn = 0.08;
       const now = plan.steps[plan.at];
       const ahead = plan.steps.slice(plan.at).filter((e) => e.status !== 'done' && !e.memo.struck);
-      const legs = forecast(ahead.map((e) => e.step), this.body.world(), this.heading);
+      const legs = forecast(ahead.map((e) => e.step), this.body.world(), this.heading, ahead[0]?.memo.path);
       const kick = legs.find((l) => l.kind === 'shot');
       let shot = null;
       if (kick) {
@@ -662,7 +662,9 @@ export class GameEngine {
   // ----------------------------------------------------------------------------------- everyone else ---
 
   updateOpponents(dt) {
-    const setPiece = this.left || this.runner.step?.step.type === 'put'; // ECHO is putting the ball down: let him
+    // ECHO is putting the ball down, or running the cones: they stand off and let him
+    const doing = this.runner.running && this.runner.step?.step;
+    const setPiece = this.left || doing?.type === 'put' || (doing?.to === 'cones' && this.possession === 'robot');
     this.keeper.update(dt, { ball: this.ball, possession: this.possession, setPiece });
     this._defenderNear = false;
     // The nearer one goes to the ball; the change-over has some slack in it so they don't swap back and forth
@@ -829,8 +831,8 @@ export class GameEngine {
     this.ring.scale.setScalar(lerp(this.ring.scale.x, s, k));
   }
 
-  /** Stay where you are while ECHO turns to face you. Let go when he next goes somewhere. */
-  holdCamera() { this._camHeld = true; }
+  /** Stay where you are while ECHO turns to face you. Let go when he next goes somewhere, unless he is coming to you. */
+  holdCamera(coming = false) { this._camHeld = coming ? 'coming' : true; }
 
   /** Where the player is watching from, on the ground. */
   viewer() {
@@ -842,7 +844,7 @@ export class GameEngine {
   updateCamera(dt) {
     if (this.cameraMode !== 'follow') return;
     const p = this.robot.mesh.position;
-    if (this._camHeld && Math.abs(this.speed) > 1.2 && !this.airborne) this._camHeld = false;
+    if (this._camHeld === true && Math.abs(this.speed) > 1.2 && !this.airborne) this._camHeld = false;
     if (!this._camHeld) this._camHeading += wrap(this.heading - this._camHeading) * (1 - Math.exp(-3.4 * dt));
     const a = this._camHeading;
     const v = Math.abs(this.speed);
@@ -851,6 +853,11 @@ export class GameEngine {
     const k = 1 - Math.exp(-5.5 * dt);
     this._want ||= new THREE.Vector3();
     this._want.set(p.x - Math.sin(a) * back, (tall ? 4.5 : 4) + v * 0.03, p.z - Math.cos(a) * back);
+    // With ECHO's back to the wall, come in a little and up a little; from outside, the wall's light dims
+    const out = Math.hypot(this._want.x, this._want.z);
+    const edge = ARENA_RADIUS + 2.4;
+    if (out > edge) { this._want.x *= edge / out; this._want.z *= edge / out; this._want.y += Math.min(1.1, (out - edge) * 0.35); }
+    this.stadium.dimWall(clamp((out - ARENA_RADIUS + 3) / 3, 0, 1), k);
     this.camera.position.lerp(this._want, k);
 
     // Look a little ahead, and part of the way to whatever the step is about

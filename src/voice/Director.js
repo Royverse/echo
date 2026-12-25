@@ -70,10 +70,10 @@ export class Director {
     return this.say(chatReply(said, this.state()));
   }
 
-  _go(steps, said, { unknown = [], left = [], append = false }, better, reply = '') {
+  _go(steps, said, { unknown = [], gaps = [], left = [], append = false }, better, reply = '') {
     const { runner } = this.engine;
     const added = append && runner.busy;
-    this.engine.runPlan(steps, { said, unknown }, better ? 'revise' : append ? 'append' : 'run');
+    this.engine.runPlan(steps, { said, unknown, gaps }, better ? 'revise' : append ? 'append' : 'run');
     // A model's own line is only used on top of the plan, never in place of saying what was understood
     const line = planLine(steps, { unknown, left, added });
     this.say(reply && steps.length === 1 ? reply : line, { reply });

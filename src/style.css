@@ -129,7 +129,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* --------------------------------------------------------------- the dock */
 .dock {
   position: absolute; left: 50%; bottom: var(--dock-bottom); transform: translateX(-50%);
-  width: min(720px, calc(100vw - 2rem));
+  width: min(960px, calc(100vw - 2rem));
   display: flex; flex-direction: column; align-items: stretch; gap: 0.6rem;
 }
 
@@ -181,6 +181,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .step.trouble.running { background: linear-gradient(90deg, #ffd9c4, #ffb693); border-color: #ffd0b6; }
 .step.done { color: #aab4c5; }
 .step.done .num { background: rgba(255, 213, 74, 0.2); color: var(--plan); animation: settle 0.36s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.steps.tight .step.done .label, .steps.tight .step.skipped .label { display: none; }
+.steps.tight .step.done, .steps.tight .step.skipped { padding-right: 0.4rem; }
 .step.skipped { color: #8c97a9; }
 .step.skipped .label { text-decoration: line-through; text-decoration-thickness: 1px; }
 .step.draft, .step.odd { padding: 0.34rem 0.8rem; background: rgba(38, 30, 8, 0.72); border-color: rgba(255, 213, 74, 0.34); color: #ffe19a; }
@@ -212,6 +214,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .dock:has(.plan.show) .suggestions { display: none; }
 
 .composer {
+  width: min(720px, 100%); align-self: center;
   display: flex; align-items: center; gap: 0.35rem;
   padding: 0.35rem; border-radius: 999px;
   background: rgba(9, 13, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -270,7 +273,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* -------------------------------------------------------------- drawer */
 .drawer {
   position: absolute; top: 0; right: 0; height: 100%; width: 360px; max-width: 88vw; z-index: 20;
-  background: rgba(9, 13, 22, 0.94); border-left: 1px solid var(--line);
+  background: rgba(9, 13, 22, 0.975); border-left: 1px solid var(--line);
   transform: translateX(105%); visibility: hidden;
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
   display: flex; flex-direction: column; user-select: text; -webkit-user-select: text;
@@ -332,8 +335,6 @@ kbd {
   .composer input { font-size: 16px; } /* no zoom-on-focus on iOS */
   .demo-tag { display: none; }
   .step { font-size: 0.84rem; }
-  .step.done .label { display: none; }  /* what's done shrinks to its tick, to leave room for what's next */
-  .step.done { padding-right: 0.4rem; }
   .step + .step { margin-left: 13px; }
   .step + .step::before { width: 13px; }
   .bubble { font-size: 0.9rem; max-width: min(290px, calc(100vw - 24px)); }

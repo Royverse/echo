@@ -75,7 +75,7 @@ function onPlan(event, plan, step) {
       sound.playSkipped();
       buzz(24);
       engine.robot.gesturing('shake');
-      if (step.why !== 'you skipped it') say(`Skipping "${step.label}": ${step.why}.`);
+      if (step.why !== 'you skipped it') say(`Skipping "${step.label}": ${step.why}.`, { soft: true });
       break;
     case 'asking':
       sound.playAsking();
@@ -178,7 +178,9 @@ const director = new Director({
 const preview = (text) => view.showDraft(text.trim() ? director.preview(text) : null, { busy: engine.runner.busy });
 
 function take(text, better = false) {
-  if (!better) log('you', text);
+  const said = better && [...el.feed.querySelectorAll('.row.you')].at(-1);
+  if (said) said.lastChild.textContent = text; // the same sentence, heard better
+  else log('you', text);
   preview('');
   return director.take(text, better);
 }
@@ -235,6 +237,9 @@ el.mic.addEventListener('click', () => {
   } else if (listening()) voice.stop();
   else voice.start();
 });
+
+// Nothing listens in a tab you can't see
+addEventListener('visibilitychange', () => { if (document.hidden && listening()) voice.stop(); });
 
 // ---- typing -------------------------------------------------------------------------------------------------
 el.composer.addEventListener('submit', (e) => { e.preventDefault(); stopDemo(); send(el.input.value); });

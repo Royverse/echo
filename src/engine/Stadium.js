@@ -162,7 +162,14 @@ export function buildStadium(scene) {
   const d = R * 0.78;
   for (const [x, z] of [[d, d], [-d, d], [d, -d], [-d, -d]]) scene.add(floodlight(x, z));
 
+  const bright = strip.material.color.clone();
+  let dim = 0;
   return {
     update(t) { skyMesh.material.uniforms.uTime.value = t; },
+    /** 0-1: how far the wall's light strip is turned down, eased by k. It glares when it's close. */
+    dimWall(to, k) {
+      dim += (to - dim) * k;
+      strip.material.color.copy(bright).multiplyScalar(1 - 0.8 * dim);
+    },
   };
 }

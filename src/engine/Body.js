@@ -51,7 +51,6 @@ export class Body {
       if (!d || dist(d, this.at) > 11) return 'nobody near enough';
     }
     if (step.how === 'past' && step.to === 'defender' && !this.nearestDefender()) return 'nobody to go past';
-    if (step.type === 'kick' && !step.at && e.ball.position.z > e.goal.z) return 'the ball is behind the goal';
     return null;
   }
 
@@ -99,7 +98,7 @@ export class Body {
    * pitch, or "the cone" (whichever was nearest), is settled once and stays put for the whole step.
    */
   target(id, memo) {
-    if (PLACES.includes(id)) return (memo.place ??= locate(id, this.world()));
+    if (PLACES.includes(id) || id === 'you') return (memo.place ??= locate(id, this.world()));
     if (id === 'cone') return locate((memo.cone ??= locate(id, this.world()).id), this.world());
     return locate(id, this.world());
   }
@@ -159,20 +158,27 @@ export class Body {
   /** Walk to a point that may be moving. Returns 'there', 'lost' or 'late'. */
   *travel(point, { max, stop = 0, flow = false, ball = false, except, limit = 12, near = 0.12, until } = {}) {
     const e = this.e;
+    let best = Infinity;   // nearest so far, and when: no nearer for a while means the way round isn't working
+    let since = 0;
     for (let t = 0; t < limit; t += yield) {
       if (ball && !this.has) return 'lost';
       if (until?.()) return 'there';
       const to = point();
       const d = dist(to, this.at);
       if (d - stop < (flow ? 0.7 : near) && (flow || Math.abs(e.speed) < 1)) return 'there';
-      const via = this.clearOf(to, this.obstacles(except));
+      if (d < best - 0.3) { best = d; since = t; }
+      if (t - since > 2.4) { best = Infinity; since = t; }
+      if (t - since > 1.2 && d - stop < 1.9) return 'there'; // somebody is standing on it: near enough
+      const via = t - since > 1.4 ? to : this.clearOf(to, this.obstacles(except)); // then shoulder through
       e.nav = { to: via, max: typeof max === 'function' ? max() : max, stop: via === to ? stop : 0, flow: flow || via !== to };
     }
     return 'late';
   }
 
-  *along(points, opts) {
+  *along(points, opts, memo = {}) {
     for (let i = 0; i < points.length; i++) {
+      memo.path = points.slice(i); // what's left of the way, for the line on the pitch
+      memo.progress = i / points.length;
       const r = yield* this.travel(() => points[i], { flow: i < points.length - 1, limit: 6, ...opts });
       if (r === 'lost') return r;
     }
@@ -184,9 +190,14 @@ export class Body {
   *fetch(step, back) {
     const e = this.e;
     e.left = false;
-    if (e.ballState === 'goal') e.kickOffSoon();
-    if (yield* this.watch(() => !e.cutting && e.ballState !== 'goal', 3)) { /* the kick-off gives it to him */ }
     for (let t = 0; t < 12 && !this.has;) {
+      // It's in the net, perhaps only just: kick off again, which gives it to him
+      if (e.ballState === 'goal' || e.cutting) {
+        e.kickOffSoon();
+        e.turnTo = null;
+        t += yield;
+        continue;
+      }
       // Nova has it, or is about to: ask for it back and be ready for it
       if (e.possession === 'nova' || e.teammate.role === 'RECEIVE') {
         e.teammate.give();
@@ -225,8 +236,8 @@ export class Body {
     const max = PACE[s.pace] || clamp(2.6 + dist(t, this.at) * 0.2, R.WALK_SPEED, 4.4); // steps out when it's a long way
     if (s.to === 'nova') e.teammate.still = true;
     try {
-      if (s.to === 'you') { e.holdCamera(); yield* this.turnTo(() => e.viewer()); }
-      if (s.how) return yield* this.goRound(s, t, max, false);
+      if (s.to === 'you') { e.holdCamera(true); yield* this.turnTo(t); }
+      if (s.how) return yield* this.goRound(s, t, max, false, m);
       if (s.to === 'ball') {
         if (this.has) { yield* this.beat(0.25); return OK; }
         const got = yield* this.fetch({ pace: s.pace || 'walk' }, false);
@@ -237,13 +248,16 @@ export class Body {
       const r = yield* this.travel(() => { const q = look(); m.progress = clamp(1 - (dist(q, this.at) - q.gap) / Math.max(0.5, start - q.gap), 0, 1); return q; },
         { max: s.to === 'defender' ? R.RUN_SPEED : max, stop: t.gap, except: s.to === 'cone' ? t.id : s.to, limit: 16 });
       return r === 'there' ? OK : { status: 'failed', why: `I can't get to ${nameOf(s.to)}.` };
-    } finally { e.teammate.still = false; }
+    } finally {
+      e.teammate.still = false;
+      if (s.to === 'you') e.holdCamera();
+    }
   }
 
-  *goRound(s, t, max, ball) {
+  *goRound(s, t, max, ball, m) {
     const w = this.world();
     const pts = s.how === 'through' ? (s.to === 'cones' ? weave(w) : beyond(t, w.me, 2.4, 0.9)) : s.how === 'past' ? beyond(t, w.me) : around(t, w.me, t.gap > 1.5 ? 2 : 1.5);
-    const r = yield* this.along(pts, { max, ball, except: t.id });
+    const r = yield* this.along(pts, { max, ball, except: t.id }, m);
     return r === 'lost' ? LOST : OK;
   }
 
@@ -370,7 +384,7 @@ export class Body {
       const t = this.target(s.to, m);
       this.lookAt(t, 0.5);
       if (s.how === 'past' && s.to === 'defender') return yield* this.takeOn();
-      if (s.how) return yield* this.goRound(s, t, max, true);
+      if (s.how) return yield* this.goRound(s, t, max, true, m);
       const start = m.from ??= dist(t, this.at);
       r = yield* this.travel(() => { const q = this.target(s.to, m); m.progress = clamp(1 - dist(q, this.at) / Math.max(1, start), 0, 1); return q; },
         { max, ball: true, stop: t.gap, except: t.id, limit: 14, until: s.to === 'box' ? () => inBox(this.at) && this.at.z > 16.8 : undefined });
@@ -649,8 +663,13 @@ export class Body {
     const g = e.goal;
     const dead = !this.has;
     if (dead) yield* this.runUp(s);
+    // From behind the goal, or on top of it, bring the ball out first
+    if (!dead && !s.at && e.ball.position.z > g.z - 2.6) {
+      const to = { x: Math.sign(this.at.x || 1) * 4.5, z: g.z - 6.5 };
+      if ((yield* this.travel(() => to, { max: 5.5, ball: true, flow: true, limit: 8 })) === 'lost') return LOST;
+    }
     // A chip only works from close enough for the keeper to have come out: take it there first
-    else if (chipRange(s, e.ball.position)) {
+    if (!dead && chipRange(s, e.ball.position)) {
       const to = { x: this.at.x * 0.8, z: CHIP_FROM };
       this.lookAt({ x: e.keeper.x, z: g.z }, 1.3);
       if ((yield* this.travel(() => to, { max: () => this.dribblePace(), ball: true, flow: true, limit: 8 })) === 'lost') return LOST;

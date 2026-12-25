@@ -1,9 +1,9 @@
 # Chained plans
 
 How "walk to the ball, dribble it to the box, then chip it over the keeper" becomes three steps that
-ECHO carries out one after another. First what was wrong (25 Dec 2026), then the design.
+ECHO carries out one after another. First the audit this started from (25 Dec 2026), then the design as built.
 
-## Audit
+## Audit: how it was
 
 Checked by reading the code, by running the parser on 25 chained sentences, and by stepping the
 simulation directly in Chromium. Not checked: real speech, the real model, a real GPU.
@@ -95,17 +95,43 @@ And when you speak while he is working:
 Driving with the keys pauses the plan; "carry on" picks it up. After a goal, the kick-off waits for the
 plan to finish.
 
+### Parts he can't read
+
+Nothing is dropped in silence. "Walk to the ball, flabbergast the keeper, then shoot" goes to the model
+whole. If the model can't be reached, ECHO does the first and last parts and says he is leaving the middle
+one out, and it stays in the row with a dashed outline.
+
+### Sentences still being said
+
+A sentence that has stopped changing for two thirds of a second and could be complete is taken before the
+browser calls it final. If more words come, it is the same sentence heard better: steps already under way are
+kept and the rest is replaced. One that ends on "then" or "to the" waits. One that ends in a shot with no
+corner waits longer, because a shot can't be taken back. "Stop" never waits.
+
 ## What you see and hear
 
 | State | On screen | ECHO | Sound and touch |
 | --- | --- | --- | --- |
-| Listening | your words, and the steps forming under them | looks at you, antenna follows your voice | soft rise |
+| Listening | your words, and the steps forming above them | eyes widen, antenna follows your voice | two rising notes |
 | Understood | the steps as a numbered row, a path drawn on the pitch | nods, says the plan back | one note per step |
 | Step n of m | that step filled in, with its progress | looks at the next target just before he turns to it | that step's note |
 | Recovering | "Getting the ball back" under the step | runs for it | low double tap |
 | Asking | one question, three buttons | tilts his head | two notes, unresolved |
-| Done | ticks, and how the shot ended | | the tune resolves |
+| Done | ticks, and how the shot ended | says how it went | the tune resolves |
 | Couldn't | the step struck through, with the reason | shakes his head | a flat note |
 
 Screen readers get one line per state. Reduced motion keeps the states and drops the movement of the
 interface. Vibration follows the sound button.
+
+## How well it does
+
+Measured by stepping the real match in Chromium, defenders and keeper playing, not on a phone or with real
+speech:
+
+- 450 random plans of two to five steps: none hung, and over 99% of steps were completed.
+- "Walk to the ball, dribble it to the box, then chip it over the keeper", from 24 different starts: carried
+  out without losing the ball every time, in about six seconds.
+- Placed shots go in between six and nine times in ten from inside the box, about half the time from 9 metres,
+  and hardly ever from 20.
+
+`tests/plans.spec.js` holds the behaviour above in place, and runs every example in the Commands drawer.

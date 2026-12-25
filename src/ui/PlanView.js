@@ -15,6 +15,16 @@ const make = (tag, cls, text) => {
   return n;
 };
 
+/** Puts the parts that weren't understood back where they came in the sentence. */
+function weave(steps, odd, gaps = []) {
+  const out = [];
+  for (let i = 0; i <= steps.length; i++) {
+    odd.forEach((o, k) => { if ((gaps[k] ?? steps.length) === i) out.push(o); });
+    if (i < steps.length) out.push(steps[i]);
+  }
+  return out;
+}
+
 export class PlanView {
   /** @param on { again(), skip(), stop() }  the answers to a question */
   constructor(root, live, on) {
@@ -52,7 +62,7 @@ export class PlanView {
     else if (r?.chat) lead = 'Just talking';
     else if (unknown.length && unknown.join(' ').includes(' ')) lead = 'New to ECHO. He\'ll try to work it out.';
     const was = this.draft;
-    this.draft = lead ? { lead, chips: [...steps.map((s) => ({ label: labelOf(s) })), ...(steps.length ? unknown.map((u) => ({ label: u, odd: true })) : [])] } : null;
+    this.draft = lead ? { lead, chips: steps.length ? weave(steps.map((s) => ({ label: labelOf(s) })), unknown.map((u) => ({ label: u, odd: true })), r.gaps) : [] } : null;
     if (!this.draft && !was) return;
     this._draw();
   }
@@ -133,15 +143,25 @@ export class PlanView {
       node.label.textContent = s.label;
       node.sr.textContent = `, ${STATE_WORD[s.status]}${s.why ? `: ${s.why}` : ''}`;
     });
-    const list = p.steps.map((s) => this.nodes.get(s.id).li);
-    if (list.length !== this.row.children.length || list.some((li, i) => this.row.children[i] !== li)) this.row.replaceChildren(...list);
+    const list = weave(p.steps.map((s) => this.nodes.get(s.id).li), p.unknown.map((u) => {
+      const li = make('li', 'step odd');
+      li.append(make('span', 'label', `${u}?`), make('span', 'sr-only', ', not understood, left out'));
+      return li;
+    }), p.gaps);
+    const same = list.length === this.row.children.length && list.every((li, i) => this.row.children[i] === li || (li.matches('.odd') && this.row.children[i].isEqualNode(li)));
+    if (!same) this.row.replaceChildren(...list);
     for (const id of this.nodes.keys()) if (!seen.has(id)) this.nodes.delete(id);
     this._centre(this.nodes.get(now.id).li);
   }
 
-  /** On a narrow screen the row scrolls; keep the step under way in the middle of it. */
+  /**
+   * When the row is too long for the screen, what's done shrinks to its tick; if it is still too long
+   * it scrolls, with the step under way in the middle.
+   */
   _centre(li) {
     const { row } = this;
+    row.classList.remove('tight');
+    row.classList.toggle('tight', row.scrollWidth > row.clientWidth + 1);
     if (row.scrollWidth <= row.clientWidth + 1) return;
     row.scrollTo({ left: li.offsetLeft - (row.clientWidth - li.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }

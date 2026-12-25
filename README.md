@@ -10,82 +10,45 @@
 
 ---
 
-ECHO is a voice-driven 3D playground. Speak naturally — *“walk forward, then turn left, then dance”* — and a
-procedurally-animated robot carries out your commands in order, with smooth momentum-based locomotion and a
-cinematic chase camera. Everything (the robot, the sound, the world) is generated in code; there are no 3D
-model files or audio assets.
+Tell ECHO several things in one breath, *"walk to the ball, dribble it to the box, then chip it over the
+keeper"*, and he does them one after another. You see the steps he understood before he moves, each one fills in
+as he does it, and if something goes wrong he works round it, tells you, or asks.
 
-It’s deliberately small and dependency-light: **vanilla ES modules + Three.js**, no UI framework, no state
-library. The interesting parts are the *voice-to-action pipeline* and the *momentum engine*.
+It is small and light on dependencies: **vanilla ES modules and Three.js**, no framework, no 3D models and no
+audio files. The robots, the pitch and the sound are all made in code.
 
-## Highlights
+## What it does
 
-- **Talk in sequences.** Continuous speech recognition captures whatever you say; the words are parsed into a
-  queue of intents that execute strictly one at a time, each running to completion before the next. A HUD strip
-  shows the queue filling and draining.
-- **Instant where it can be, smart where it must be.** A local zero-latency [parser](src/voice/parser.js)
-  resolves the common cases (and splits run-on speech into ordered clauses). Only fuzzy, conversational phrasing
-  escalates to Gemini.
-- **The API key never reaches the browser.** In production, Gemini is called through
-  [Netlify Functions](netlify/functions/); the client only talks to `/.netlify/functions/*`. In local dev a
-  dev-only key is used directly. (See [security](#security).)
-- **Momentum, not teleporting.** Real acceleration, braking, and banking turns; the walk/run gait is driven by
-  actual ground speed, so the feet never slide.
-- **It shows what it understood.** While you type (or speak), the sentence is parsed live into a plan of steps;
-  once sent, each step lights up as it plays, a queued shot draws its predicted arc and target in the goal, and
-  ECHO answers in a speech bubble above its head.
-- **Typing is a first-class way in.** Browsers without speech recognition (Firefox) lose nothing; the mic is only
-  opened when you ask for it. Until you take over, a short demo types real commands into the composer.
-- **Installable.** A web-app manifest makes it a standalone PWA.
+- **Reads whole sentences.** A local [grammar](src/plan/grammar.js) turns plain English into an ordered plan, with
+  or without commas (speech has none). It knows the ball, both goals, the keeper, Nova, the defenders, three cones
+  and the parts of the pitch, and what "it" and "there" refer to. The same sentence always gives the same plan.
+- **Says what it didn't understand.** A part it can't read is shown as such and never guessed at. The sentence goes
+  to a language model, whose answer has to fit [the same table of steps](src/plan/schema.js) before it is used.
+- **Keeps the goal and changes the route.** If the target moves, he follows it. If he's tackled, he wins the ball
+  back and carries on with the same step. If a step no longer makes sense he skips it and says why. If he's stuck
+  he asks one question. ([The rule](docs/CHAINED-PLANS.md).)
+- **Can be steered while he's at it.** "Then shoot" adds to the plan, "make it bottom left" changes the shot,
+  "wait", "carry on", "skip it" and "stop" do what they say, and a new sentence starts a new plan.
+- **Typing is as good as talking.** Both go down the same path. The microphone is only opened when you ask, and the
+  plan, its progress and its questions are announced to screen readers.
+- **Keeps the API key on the server.** In production the model is called through
+  [Netlify Functions](netlify/functions/). (See [security](#security).)
 
 ## How it works
 
 ```
-   🎤 speech ─► VoiceController ─► parser.js (local, instant) ──┐
-                  (recognition,      │                          ├─► intents ─► GameEngine queue ─► Robot + camera
-                   mic level,        └─ gemini.js (fuzzy) ──────┘                 (one action at a time)
-                   TTS)                   │
-                                          └─ dev: Google direct │ prod: /.netlify/functions/parse
+speech ─► VoiceController ─► Utterance ─┐
+typing, chips, keys ────────────────────┴─► Director ─► grammar (local) ─► plan ─► PlanRunner ─► Body ─► the match
+                                                └─ new to it? ─► model ─► checked ─┘        └─► the row of steps, sound, ECHO's words
 ```
 
-Every parser — local and Gemini — emits the **same intent schema**, so the engine has a single code path:
+A plan is a list of plain objects, whoever wrote it:
 
 ```js
-{ type: 'move',  dir: 'forward'|'backward', steps?: number }   // steps omitted → engine default
-{ type: 'turn',  dir: 'left'|'right'|'around', degrees?: number }
-{ type: 'speed', level: 'run'|'walk'|'faster'|'slower' }
-{ type: 'stop' } | 'jump' | 'wave' | 'dance' | 'reset'
+[{ type: 'go', to: 'ball' }, { type: 'dribble', to: 'box' }, { type: 'kick', loft: 'chip', over: 'keeper' }]
 ```
 
-## Project structure
-
-```
-echo/
-├── index.html                 # HUD markup + splash; mounts /src/main.js
-├── netlify.toml               # build + functions config
-├── netlify/functions/         # serverless Gemini proxy (key stays server-side)
-│   ├── _gemini.mjs            # shared prompt, model ids, helpers
-│   ├── parse.mjs              # POST transcript → intents
-│   └── tts.mjs                # POST text → neural speech audio
-├── public/
-│   ├── favicon.svg            # the ECHO mark
-│   └── manifest.webmanifest   # PWA / standalone install
-└── src/
-    ├── main.js                # app wiring: engine + voice + input + HUD
-    ├── style.css              # the entire HUD design system
-    ├── engine/
-    │   ├── GameEngine.js      # scene, render loop, locomotion, command queue, camera
-    │   └── Robot.js           # procedural rig + speed-driven animation
-    ├── voice/
-    │   ├── VoiceController.js  # mic, recognition, status, layered TTS
-    │   ├── parser.js          # local instant intent parser
-    │   └── gemini.js          # NLU + TTS (dev-direct or serverless proxy)
-    └── audio/
-        └── SoundManager.js    # procedural Web Audio SFX + ambience
-```
-
-New to the codebase? Start with [`AGENTS.md`](AGENTS.md) — it maps the architecture and shows how to add a
-command end-to-end.
+New to the code? Start with [`AGENTS.md`](AGENTS.md): it maps every module and shows how to add a step end to end.
 
 ## Getting started
 
@@ -101,24 +64,30 @@ npm run dev                              # http://localhost:5173
 > **Use a real browser tab (Chrome/Edge), not an embedded preview pane** — the Web Speech API needs a true
 > browser context and a secure origin (localhost counts).
 
-A [Gemini API key](https://aistudio.google.com/apikey) is optional: the local parser handles most commands
-without it. The key only powers fuzzy natural-language understanding and the (off-by-default) robot voice.
+A [Gemini API key](https://aistudio.google.com/apikey) is optional: the local grammar handles most sentences
+without it. The key is only for sentences the grammar can't read.
+
+```bash
+npm test             # everything
+npm run test:unit    # the grammar, the runner and the server function, in under a second
+```
 
 ## Controls
 
-**Voice** — say it, or type it in the command deck (`?` to open):
+Press `?` for everything ECHO understands. Some to start with:
 
-| Say | ECHO does |
+| Say or type | ECHO does |
 | --- | --- |
-| “walk forward”, “go” | move ahead (a few steps; chainable) |
-| “walk five steps”, “back up three” | move an exact distance |
-| “turn left / right”, “spin around” | turn in place |
-| “run”, “faster”, “slower”, “walk” | change pace |
-| “jump”, “wave”, “dance”, “go home” | actions |
-| **“stop”** | halt instantly — even mid-word |
+| "walk to the red cone, jump over it, then wave to Nova" | three steps, in order |
+| "pass to Nova, run into the box, then shoot low" | Nova gives it back when he needs it |
+| "put the ball on the spot, step back three steps, then blast it top left" | a penalty |
+| "then dance" | adds to the plan he's on |
+| "make it bottom left", "chip it instead" | changes the shot still to come |
+| "wait", "carry on", "skip it", "stop" | what they say |
+| "call that blitz", later "blitz" | saves the last plan and does it again |
 
-**Keyboard** — `W A S D` / arrows to drive, `Shift` run, `Space` jump, `F` wave, `G` dance, `C` camera,
-`R` recenter, `M` mute, `Esc` stop.
+**Keyboard**: `/` to type, hold `Space` to talk (a tap jumps), `W A S D` or arrows to drive, `Shift` to run, `E` shoot,
+`Q` feint, `C` camera, `M` sound, `Esc` stop.
 
 ## Security
 
@@ -141,7 +110,7 @@ netlify deploy --build --prod
 ## Tech stack
 
 Vanilla JS · [Three.js](https://threejs.org) (WebGL, OrbitControls, ACES tone mapping) · Web Speech API ·
-Web Audio API · [Gemini 2.5 Flash](https://ai.google.dev) · [Vite](https://vitejs.dev) ·
+Web Audio API · [Gemini](https://ai.google.dev) · [Vite](https://vitejs.dev) ·
 [Playwright](https://playwright.dev) · Netlify Functions.
 
 ## License

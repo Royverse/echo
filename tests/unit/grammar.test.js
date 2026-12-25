@@ -1,7 +1,7 @@
 // The local grammar: sentences in, steps out. Same sentence, same plan, with or without commas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, isStop, isUnfinished } from '../../src/plan/grammar.js';
+import { read, isStop, isUnfinished, isOpenEnded } from '../../src/plan/grammar.js';
 import { labelOf, readBack } from '../../src/plan/words.js';
 import { validStep } from '../../src/plan/schema.js';
 
@@ -76,6 +76,8 @@ test('a part it can\'t read is handed back, not dropped or guessed at', () => {
   const fridge = read('walk to the fridge then shoot');
   assert.deepEqual(fridge.unknown, ['walk to the fridge']);
   assert.equal(fridge.ok, false);
+  assert.deepEqual(fridge.gaps, [0]);
+  assert.deepEqual(read('jump, juggle the referee\'s hat? then flabbergast him, then wave').gaps.length, 1);
   assert.deepEqual(read('walk to the ball, flabbergast the keeper, then shoot').unknown, ['flabbergast the keeper']);
   for (const chat of ['who are you', 'nice goal', 'make their goalie look silly', 'go to the moon', 'sing a song']) assert.equal(read(chat).steps.length, 0, chat);
 });
@@ -115,6 +117,11 @@ test('"wait for Nova" is a step, not a stop; "stop" said over anything is', () =
 test('a sentence that is still going somewhere is unfinished', () => {
   for (const t of ['walk to', 'walk to the', 'walk to the ball and', 'walk to the ball then', 'go to the red']) assert.equal(isUnfinished(t), true, t);
   for (const t of ['walk to the ball', 'shoot', 'pass to nova']) assert.equal(isUnfinished(t), false, t);
+});
+
+test('a shot with no corner yet might still get one', () => {
+  for (const t of ['shoot', 'walk to the ball then shoot', 'dribble to the box and curl it', 'pass']) assert.equal(isOpenEnded(t), true, t);
+  for (const t of ['shoot top left', 'chip the keeper', 'walk to the ball', 'pass to nova', 'shoot then wave']) assert.equal(isOpenEnded(t), false, t);
 });
 
 test('ECHO reads the plan back in order', () => {

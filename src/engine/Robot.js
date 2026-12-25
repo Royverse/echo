@@ -210,16 +210,15 @@ export class Robot {
     this.tipMat = new THREE.MeshStandardMaterial({ color: tip, emissive: tip, emissiveIntensity: 1.8, roughness: 0.3 });
 
     const box = (w, h, d, r, mat, parent, x = 0, y = 0, z = 0) => {
-      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat);
+      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
       m.position.set(x, y, z);
       m.castShadow = true;
       parent.add(m);
       return m;
     };
     const ball = (r, mat, parent, x = 0, y = 0, z = 0) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat); // joints: inside the shadows of the limbs already
       m.position.set(x, y, z);
-      m.castShadow = true;
       parent.add(m);
       return m;
     };

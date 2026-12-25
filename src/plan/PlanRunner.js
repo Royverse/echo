@@ -45,12 +45,12 @@ export class PlanRunner {
   // ---------------------------------------------------------------------------- what the player can do
 
   /** Start a plan. Anything already going is dropped. */
-  run(steps, { said = '', unknown = [] } = {}) {
+  run(steps, { said = '', unknown = [], gaps = [] } = {}) {
     if (!steps.length) return null;
     const replaced = this.busy;
     this._clear();
     this.plan = {
-      id: ++ids, said, unknown, state: 'running', at: 0, question: null,
+      id: ++ids, said, unknown: [...unknown], gaps: [...gaps], state: 'running', at: 0, question: null,
       steps: steps.slice(0, MAX_STEPS).map((s) => this._entry(s)),
     };
     this.last = { steps: steps.map((s) => ({ ...s })), said };
@@ -66,6 +66,7 @@ export class PlanRunner {
     const room = Math.max(0, MAX_STEPS - this.plan.steps.length);
     this.plan.steps.push(...steps.slice(0, room).map((s) => this._entry(s)));
     this.plan.said = `${this.plan.said}, ${info?.said || ''}`;
+    this.plan.gaps.push(...(info?.gaps || []).map((g) => g + this.plan.steps.length - steps.length));
     this.plan.unknown.push(...(info?.unknown || []));
     this.last = { steps: this.plan.steps.map((e) => ({ ...e.step })), said: this.plan.said };
     this._tell('added');
@@ -86,6 +87,7 @@ export class PlanRunner {
     this.plan.steps = [...old.slice(0, keep), ...steps.slice(keep, MAX_STEPS).map((s) => this._entry(s))];
     this.plan.said = info?.said || this.plan.said;
     this.plan.unknown = info?.unknown || [];
+    this.plan.gaps = info?.gaps || [];
     this.last = { steps: steps.map((s) => ({ ...s })), said: this.plan.said };
     this._tell('added');
     return this.plan;

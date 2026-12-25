@@ -6,9 +6,10 @@
 // words arrive it is handed over again as a better version of the same sentence. "Stop" never waits.
 //
 // No timers and no browser APIs: it is told the time, so it can be tested.
-import { isStop, isUnfinished } from '../plan/grammar.js';
+import { isStop, isUnfinished, isOpenEnded } from '../plan/grammar.js';
 
 const SETTLE = 650;     // ms without a change before a complete-looking sentence is taken
+const SETTLE_SHOT = 1400; // … and longer when it ends in a shot with no corner yet, which can't be taken back
 const HANG_ON = 1800;   // ms to wait for the rest of a sentence that ended on "then" or "to the"
 
 export class Utterance {
@@ -59,7 +60,7 @@ export class Utterance {
     const quiet = now - this.changed;
     if (this.carried === this.text) { // the sentence broke off: give the rest a chance to arrive
       if (quiet > HANG_ON) { this._take(); this._end(); }
-    } else if (quiet > SETTLE && !isUnfinished(this.text)) this._take();
+    } else if (quiet > SETTLE && !isUnfinished(this.text) && (quiet > SETTLE_SHOT || !isOpenEnded(this.text))) this._take();
   }
 
   /** The player let go of the button: whatever is there is the sentence. */

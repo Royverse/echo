@@ -486,9 +486,10 @@ const TIMES = /\b(?:(twice)|(?:(\d+|two|three|four|five|six|seven|eight|nine|ten
 
 /**
  * Reads a sentence.
- * @returns {{ steps: object[], unknown: string[], left: string[], ok: boolean }}
+ * @returns {{ steps: object[], unknown: string[], gaps: number[], left: string[], ok: boolean }}
  *   steps    the plan
  *   unknown  the parts it couldn't read, in the player's words
+ *   gaps     where each of those would have come: before the step with that index
  *   left     what the player said not to do
  *   ok       every part was understood and there is something to do
  */
@@ -496,6 +497,8 @@ export function readPlan(text) {
   const s = tidy(text || '');
   const steps = [];
   const unknown = [];
+  const gaps = [];
+  const lost = (words) => { unknown.push(words); gaps.push(steps.length); };
   const left = [];
   const focus = { thing: null, place: null, person: null };
   let ballSoFar = false;
@@ -540,13 +543,13 @@ export function readPlan(text) {
       if (far && count(far[1]) && direction(far[2])) { add([{ type: 'move', dir: direction(far[2]), steps: count(far[1]) }], args); continue; }
       if (bare && !prev && /^(?:(?:over |up |on |back )?(?:to )?the |(?:over |up |on |back )?to )/.test(args)) { add([{ type: 'go', to: where.id }], args); continue; }
       if (isShotDetail(args)) { add([shot('shoot', args)], args); continue; }
-      unknown.push(args);
+      lost(args);
       continue;
     }
 
     if (c.not) { left.push(said); continue; }
     const made = c.make({ verb: c.verb, args, things, focus, ballSoFar });
-    if (!made || made.stranger) { unknown.push(said); continue; }
+    if (!made || made.stranger) { lost(said); continue; }
     const times = TIMES.exec(args);
     let n = times ? (times[1] ? 2 : +times[2] || NUMBERS[times[2]]) : 1;
     if (made[0]?.type === 'juggle') n = 1;
@@ -554,7 +557,7 @@ export function readPlan(text) {
   }
 
   const plan = settle(steps).slice(0, MAX_STEPS);
-  return { steps: plan, unknown, left, ok: plan.length > 0 && unknown.length === 0 };
+  return { steps: plan, unknown, gaps, left, ok: plan.length > 0 && unknown.length === 0 };
 }
 
 const DETAIL_WORDS = /^(?:(?:top|bottom|upper|lower|left|right|corner|near|far|post|low|high|hard|harder|soft|softly|softer|gently|side|hand|bins|roof|net|the|of|in|into|to|and|at|it|with|power|curl|chip|bend|chipped|curled|instead|make|that|aim|a|along|on|ground|over|keeper|middle|down|under|bar|go|going|goal|blast|spin|now|away|from) ?)+$/;
@@ -623,7 +626,11 @@ export function isStop(text) {
 
 /** True when the sentence can't be finished yet: it ends on a joining word or a bare "to the". */
 export function isUnfinished(text) {
-  return /(?:^|[ ,])(?:and|then|to|the|a|an|at|over|into|in|on|with|past|round|around|through|up|my|your|for|of|red|blue|yellow|near|far|penalty|before|after|but|or|it to)[\s,]*$/i.test(text || '');
+  return /(?:^|[ ,])(?:and|then|to|the|a|an|at|over|into|in|on|with|past|round|around|through|up|my|your|for|of|red|blue|yellow|near|far|top|bottom|penalty|before|after|but|or|it to)[\s,]*$/i.test(text || '');
 }
 
-export { tidy };
+/** True when it ends in a shot or a pass that could still be told where to go. */
+export function isOpenEnded(text) {
+  const last = readPlan(text || '').steps.at(-1);
+  return last?.type === 'kick' ? !last.target && !last.over && !last.at : last?.type === 'pass' && !/\b(?:nova|him|her|them|it)$/i.test(text.trim());
+}
