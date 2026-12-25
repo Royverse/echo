@@ -51,6 +51,8 @@ export class Goalkeeper {
     this.recoverT = 0;
     this.reactionTimer = 0;
     this.pendingShot = null;
+    this.reachY = 1;
+    this.divePredY = 1;
     this.x = 0;
     this.z = this.homeZ;
     this.lastX = 0;
@@ -118,7 +120,8 @@ export class Goalkeeper {
         this.x += THREE.MathUtils.clamp(THREE.MathUtils.clamp(px, -this.half, this.half) - this.x, -TRACK_SPEED * 0.55 * dt, TRACK_SPEED * 0.55 * dt);
       } else if (this.reactionTimer <= 0) {
         this.setX = this.x;
-        this.divePredX = THREE.MathUtils.clamp(px, this.setX - DIVE_REACH, this.setX + DIVE_REACH);
+        const reach = DIVE_REACH * RNG.range(0.45, 1); // some dives are better than others
+        this.divePredX = THREE.MathUtils.clamp(px, this.setX - reach, this.setX + reach);
         this.divePredY = THREE.MathUtils.clamp(py, 0.25, 2.6);
         this.diveDir = Math.sign(this.divePredX - this.setX) || 1;
         this.fsmState = 'DIVE';

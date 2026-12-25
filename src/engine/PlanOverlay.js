@@ -81,7 +81,7 @@ export class PlanOverlay {
       const now = leg.step === active;
       const tone = now ? 0.95 : Math.max(0.22, 0.6 - 0.12 * (leg.step - Math.max(0, active)));
       along = leg.kind === 'pass' ? this._line(leg.points, along, tone * 0.7, 46, 0.36)
-        : leg.kind === 'jump' ? this._hop(leg.points, along, tone) : this._line(leg.points, along, tone, 70, 0.05);
+        : leg.kind === 'jump' ? this._hop(leg.points, along, tone) : this._line(leg.points, along, tone, 64, 0.14);
       if (leg.kind !== 'pass' && ring < RINGS) this._ring(ring++, leg.points.at(-1), now);
     }
     for (; ring < RINGS; ring++) this.rings[ring].userData.want = 0;

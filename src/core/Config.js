@@ -69,11 +69,11 @@ export const Config = {
   KEEPER: {
     TRACK_SPEED: 4.2,
     TRACK_BIAS: 0.8,
-    DIVE_REACH: 1.75,
+    DIVE_REACH: 1.95,
     DIVE_SPEED: 10.5,
     CATCH: 0.78,
     DIVE_TIME: 0.55,
-    REACTION: [0.04, 0.24],      // seconds before he goes: sometimes he reads it, sometimes he's late
+    REACTION: [0.04, 0.3],       // seconds before he goes: sometimes he reads it, sometimes he's late
     OFF_LINE: 1.9,              // how far he comes out to narrow the angle
     RUSH_SPEED: 4.6,
     RECOVER_TIME: 0.6,

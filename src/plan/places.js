@@ -95,6 +95,10 @@ export function beyond(c, from, past = 2.6, wide = 1.5) {
   ];
 }
 
+/** How far up the pitch ECHO takes the ball before he chips, and whether he still has to. */
+export const CHIP_FROM = GZ - 7.6;
+export const chipRange = (s, ball) => s.loft === 'chip' && !s.at && (s.over || s.target || s.smart) && ball.z < CHIP_FROM - 1.5;
+
 const STRIDE = Config.ROBOT.STEP_SIZE;
 const ANGLE = {
   forward: 0, backward: Math.PI, left: 1.2, right: -1.2, 'forward-left': Math.PI / 4, 'forward-right': -Math.PI / 4,
@@ -160,7 +164,10 @@ export function forecast(steps, world, heading = 0) {
         break;
       }
       case 'pass': fetch(i); mine = false; legs.push({ step: i, kind: 'pass', points: [ball, t || me] }); withNova = s.to === 'nova'; if (t) ball = { x: t.x, z: t.z }; break;
-      case 'kick': fetch(i); mine = false; legs.push({ step: i, kind: 'shot', points: [{ ...ball }] }); break;
+      case 'kick':
+        fetch(i);
+        if (chipRange(s, ball)) go(i, [{ x: me.x * 0.8, z: CHIP_FROM }], 'dribble');
+        mine = false; legs.push({ step: i, kind: 'shot', points: [{ ...ball }] }); break;
       case 'turn': h += s.dir === 'around' ? Math.PI : (s.dir === 'left' ? 1 : -1) * ((s.degrees || 90) * Math.PI) / 180; break;
       case 'face': if (t) h = Math.atan2(t.x - me.x, t.z - me.z); break;
       default: break;

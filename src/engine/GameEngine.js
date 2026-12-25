@@ -799,6 +799,10 @@ export class GameEngine {
     this.left = false;
     this._settle = null;
     this._free = 0;
+    this._safe = 0;
+    this._presser = null;
+    this.shotResult = null;
+    this.body.open = 0;
     this.keeper.reset();
     this.defender.reset();
     this.defender2.reset();

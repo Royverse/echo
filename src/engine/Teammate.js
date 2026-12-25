@@ -25,6 +25,8 @@ export class Teammate {
     this.wanted = false;     // ECHO has asked for the ball back
     this.still = false;      // ECHO is on its way over: wait there
     this.kickT = 0;
+    this.side = 0;
+    this.held = 0;
     this.speed = 0;
     this.turnRate = 0;
     this.heading = 0;

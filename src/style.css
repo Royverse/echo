@@ -275,7 +275,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
   display: flex; flex-direction: column; user-select: text; -webkit-user-select: text;
 }
-.drawer.open { transform: none; visibility: visible; }
+.drawer.open { transform: none; visibility: visible; transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s; } /* visible at once, so it can take the focus */
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0.8rem 0.8rem 1.3rem; }
 .drawer-head h2 { font-size: 1.05rem; font-weight: 600; }
 .icon-btn { background: none; border: 0; color: var(--muted); cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; }

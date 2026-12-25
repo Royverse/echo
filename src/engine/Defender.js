@@ -49,6 +49,10 @@ export class Defender {
     this.lungeT = 0;
     this.recoverT = 0;
     this.stunnedT = 0;
+    this.shadowing = 0;
+    this.speedNow = 0;
+    this.heading = Math.PI;
+    this.mesh.rotation.y = this.heading;
     this.fsmState = 'JOCKEY';
     this.mesh.position.set(x, this.robot.defaultHeight, this.homeZ);
     this.robot.relax();

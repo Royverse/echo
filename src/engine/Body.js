@@ -8,9 +8,9 @@ import * as THREE from 'three';
 import { Config } from '../core/Config.js';
 import { events } from '../core/EventBus.js';
 import { Steering } from '../orders/Steering.js';
-import { STEPS } from '../plan/schema.js';
+import { STEPS, PLACES } from '../plan/schema.js';
 import { nameOf } from '../plan/words.js';
-import { locate, weave, around, beyond, angleOf, dist, inBox } from '../plan/places.js';
+import { locate, weave, around, beyond, angleOf, dist, inBox, chipRange, CHIP_FROM } from '../plan/places.js';
 import { aimAt, chipOver } from '../plan/ballistics.js';
 import { CLIP_TIME, KICK_CONTACT } from './Robot.js';
 
@@ -28,6 +28,7 @@ export class Body {
     this.e = engine;
     this._dir = new THREE.Vector3();
     this._out = new THREE.Vector3();
+    this.open = 0;              // the side of the goal ECHO has picked for a shot: +1 left, -1 right
   }
 
   // ------------------------------------------------------------------------ what the runner asks first
@@ -91,6 +92,16 @@ export class Body {
     const e = this.e;
     const near = [e.defender, e.defender2].map((d) => d.mesh.position).filter((p) => Math.hypot(p.x, p.z) < Config.ARENA.RADIUS + 1);
     return near.sort((a, b) => dist(a, this.at) - dist(b, this.at))[0] || null;
+  }
+
+  /**
+   * What a step is about, asked again every tick. Things that move are looked up afresh; a part of the
+   * pitch, or "the cone" (whichever was nearest), is settled once and stays put for the whole step.
+   */
+  target(id, memo) {
+    if (PLACES.includes(id)) return (memo.place ??= locate(id, this.world()));
+    if (id === 'cone') return locate((memo.cone ??= locate(id, this.world()).id), this.world());
+    return locate(id, this.world());
   }
 
   cone(id) { return this.e.cones.get(locate(id, this.world())?.id); }
@@ -210,7 +221,7 @@ export class Body {
 
   *go(s, m) {
     const e = this.e;
-    const t = locate(s.to, this.world());
+    const t = this.target(s.to, m);
     const max = PACE[s.pace] || clamp(2.6 + dist(t, this.at) * 0.2, R.WALK_SPEED, 4.4); // steps out when it's a long way
     if (s.to === 'nova') e.teammate.still = true;
     try {
@@ -221,7 +232,7 @@ export class Body {
         const got = yield* this.fetch({ pace: s.pace || 'walk' }, false);
         return got === true ? OK : { status: 'failed', why: got };
       }
-      const look = () => { const q = locate(s.to, this.world()); this.lookAt(q, ['keeper', 'nova', 'defender'].includes(s.to) ? 1.5 : 0.4); return q; };
+      const look = () => { const q = this.target(s.to, m); this.lookAt(q, ['keeper', 'nova', 'defender'].includes(s.to) ? 1.5 : 0.4); return q; };
       const start = m.from ??= dist(t, this.at);
       const r = yield* this.travel(() => { const q = look(); m.progress = clamp(1 - (dist(q, this.at) - q.gap) / Math.max(0.5, start - q.gap), 0, 1); return q; },
         { max: s.to === 'defender' ? R.RUN_SPEED : max, stop: t.gap, except: s.to === 'cone' ? t.id : s.to, limit: 16 });
@@ -356,12 +367,12 @@ export class Body {
       m.to ??= this.inside({ x: this.at.x + Math.sin(this.e.heading + angleOf(s.dir || 'forward')) * total, z: this.at.z + Math.cos(this.e.heading + angleOf(s.dir || 'forward')) * total }, 2.5);
       r = yield* this.travel(() => { m.progress = 1 - dist(m.to, this.at) / total; return m.to; }, { max, ball: true, limit: 10 });
     } else {
-      const t = locate(s.to, this.world());
+      const t = this.target(s.to, m);
       this.lookAt(t, 0.5);
       if (s.how === 'past' && s.to === 'defender') return yield* this.takeOn();
       if (s.how) return yield* this.goRound(s, t, max, true);
       const start = m.from ??= dist(t, this.at);
-      r = yield* this.travel(() => { const q = locate(s.to, this.world()); m.progress = clamp(1 - dist(q, this.at) / Math.max(1, start), 0, 1); return q; },
+      r = yield* this.travel(() => { const q = this.target(s.to, m); m.progress = clamp(1 - dist(q, this.at) / Math.max(1, start), 0, 1); return q; },
         { max, ball: true, stop: t.gap, except: t.id, limit: 14, until: s.to === 'box' ? () => inBox(this.at) && this.at.z > 16.8 : undefined });
     }
     return r === 'lost' ? LOST : r === 'late' ? { status: 'failed', why: 'They won\'t let me through.' } : OK;
@@ -589,8 +600,8 @@ export class Body {
   aim(s, ball) {
     const e = this.e;
     const g = e.goal;
-    const X = g.w / 2 - 0.62;
-    const HIGH = g.h - 0.52;
+    const X = g.w / 2 - (s.curve ? 0.95 : 0.62); // a curler comes in off the outside, so give it room
+    const HIGH = g.h - 0.52 - clamp((g.z - ball.z - 11) * 0.05, 0, 0.45); // from range it is dropping as it gets there
     const LOW = 0.5;
     if (s.at) {
       const t = locate(s.at, this.world());
@@ -638,6 +649,12 @@ export class Body {
     const g = e.goal;
     const dead = !this.has;
     if (dead) yield* this.runUp(s);
+    // A chip only works from close enough for the keeper to have come out: take it there first
+    else if (chipRange(s, e.ball.position)) {
+      const to = { x: this.at.x * 0.8, z: CHIP_FROM };
+      this.lookAt({ x: e.keeper.x, z: g.z }, 1.3);
+      if ((yield* this.travel(() => to, { max: () => this.dribblePace(), ball: true, flow: true, limit: 8 })) === 'lost') return LOST;
+    }
     // Line up. The step may still be changed ("make it bottom left"), so it is read afresh each tick.
     if (s.target || s.smart || s.at || s.over || s.aim) {
       this.lookAt(s.at ? locate(s.at, this.world()) : { x: e.keeper.x, z: g.z }, 1.3);

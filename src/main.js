@@ -283,7 +283,7 @@ function setDrawer(open) {
   document.body.classList.toggle('deck-open', open);
   engine.onResize();
   if (open) $('btn-help-close').focus({ preventScroll: true });
-  else if (el.drawer.contains(document.activeElement)) btnHelp.focus({ preventScroll: true });
+  else btnHelp.focus({ preventScroll: true });
 }
 btnHelp.addEventListener('click', () => setDrawer(!el.drawer.classList.contains('open')));
 $('btn-help-close').addEventListener('click', () => setDrawer(false));
@@ -345,6 +345,9 @@ addEventListener('keyup', (e) => {
   }
 });
 addEventListener('blur', () => { if (held.size) { held.clear(); drive(); } engine.setRunning(false); letGo(); });
+
+// A button pressed with the mouse gives the keyboard back, so Space jumps instead of pressing it again
+addEventListener('click', (e) => { if (e.detail) e.target.closest?.('button')?.blur(); });
 
 // Any tap or click unlocks audio (browsers need a gesture) and hands the demo over
 addEventListener('pointerdown', () => { sound.init(); sound.resume(); stopDemo(); });
